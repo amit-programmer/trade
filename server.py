@@ -380,7 +380,7 @@ def close_delta_position(symbol: str) -> Dict[str, Any]:
 
 
 # --- Institutional Market Summary, Order Book L2 & Manual Fast Order Desk ---
-_WATCHLIST_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "XAUTUSDT"]
+_WATCHLIST_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT"]
 
 _DEFAULT_MARKET_TICKERS: Dict[str, Dict[str, Any]] = {
     "BTCUSDT": {
@@ -443,6 +443,26 @@ _DEFAULT_MARKET_TICKERS: Dict[str, Dict[str, Any]] = {
         "quote_volume_24h": 48900000.0,
         "last_updated": 0.0,
     },
+    "PAXGUSDT": {
+        "symbol": "PAXGUSDT",
+        "price": 2652.00,
+        "change_24h_pct": 0.52,
+        "high_24h": 2668.00,
+        "low_24h": 2636.00,
+        "volume_24h": 14200.00,
+        "quote_volume_24h": 37600000.0,
+        "last_updated": 0.0,
+    },
+    "XAGUSDT": {
+        "symbol": "XAGUSDT",
+        "price": 30.85,
+        "change_24h_pct": 0.85,
+        "high_24h": 31.40,
+        "low_24h": 30.25,
+        "volume_24h": 920000.0,
+        "quote_volume_24h": 28400000.0,
+        "last_updated": 0.0,
+    },
 }
 
 _MARKET_CACHE: Dict[str, Any] = {
@@ -457,6 +477,25 @@ _ORDERBOOK_CACHE_LOCK = threading.Lock()
 
 _FAST_SESSION = requests.Session()
 _FAST_SESSION.headers.update({"User-Agent": "trade-station/2.0"})
+
+
+def _update_ticker_cache(sym: str, item: Dict[str, Any], now: float) -> None:
+    p = float(item.get("lastPrice") or 0.0)
+    chg = float(item.get("priceChangePercent") or 0.0)
+    h = float(item.get("highPrice") or p)
+    l = float(item.get("lowPrice") or p)
+    vol = float(item.get("volume") or 0.0)
+    qvol = float(item.get("quoteVolume") or 0.0)
+    _MARKET_CACHE["tickers"][sym] = {
+        "symbol": sym,
+        "price": p,
+        "change_24h_pct": chg,
+        "high_24h": h,
+        "low_24h": l,
+        "volume_24h": vol,
+        "quote_volume_24h": qvol,
+        "last_updated": now,
+    }
 
 
 def _bg_fetch_market_summary() -> None:
@@ -474,23 +513,27 @@ def _bg_fetch_market_summary() -> None:
                     for item in raw_list:
                         sym = item.get("symbol", "").upper()
                         if sym in _WATCHLIST_SYMBOLS:
-                            p = float(item.get("lastPrice") or 0.0)
-                            chg = float(item.get("priceChangePercent") or 0.0)
-                            h = float(item.get("highPrice") or p)
-                            l = float(item.get("lowPrice") or p)
-                            vol = float(item.get("volume") or 0.0)
-                            qvol = float(item.get("quoteVolume") or 0.0)
-                            _MARKET_CACHE["tickers"][sym] = {
-                                "symbol": sym,
-                                "price": p,
-                                "change_24h_pct": chg,
-                                "high_24h": h,
-                                "low_24h": l,
-                                "volume_24h": vol,
-                                "quote_volume_24h": qvol,
-                                "last_updated": now,
-                            }
+                            _update_ticker_cache(sym, item, now)
                     _MARKET_CACHE["timestamp"] = now
+                return
+
+        # Fallback: fetch per-symbol (Spot first, then Futures) so non-Spot symbols don't break batch
+        for sym in _WATCHLIST_SYMBOLS:
+            for url in (
+                "https://api.binance.com/api/v3/ticker/24hr",
+                "https://fapi.binance.com/fapi/v1/ticker/24hr",
+            ):
+                try:
+                    r = _FAST_SESSION.get(url, params={"symbol": sym}, timeout=1.5)
+                    if r.status_code == 200:
+                        item = r.json()
+                        if isinstance(item, dict) and item.get("lastPrice"):
+                            with _MARKET_CACHE_LOCK:
+                                _update_ticker_cache(sym, item, now)
+                                _MARKET_CACHE["timestamp"] = now
+                            break
+                except Exception:
+                    continue
     except Exception as exc:
         log.debug("Background market summary fetch exception: %s", exc)
 
@@ -1009,6 +1052,67 @@ def manual_close_trade(trade_id: str) -> Dict[str, Any]:
             parse_mode="Markdown",
         )
     return {"status": "CLOSED", "trade_id": trade_id, "event": closed_event}
+
+
+@app.post("/emergency-stop")
+@app.post("/api/control/emergency-stop")
+def emergency_stop_kill_switch() -> Dict[str, Any]:
+    """
+    Emergency Kill Switch:
+    1. Instantly flattens all open paper positions at current market price.
+    2. Flattens all live exchange positions on Delta Exchange and cancels resting orders.
+    3. Clears SCANNING_ACTIVE (pauses 24/7 scanner to halt new trade entries).
+    4. Dispatches high-priority Telegram alert.
+    """
+    closed_paper: List[str] = []
+    open_positions = PAPER_BROKER.get_open_positions()
+    for pos in open_positions:
+        tid = pos.get("trade_id")
+        sym = pos.get("symbol")
+        try:
+            cur_price = _client.price(sym) if _client else float(pos.get("entry_price", 0.0))
+        except Exception:
+            cur_price = float(pos.get("entry_price", 0.0))
+        PAPER_BROKER.close_position_early(tid, cur_price, reason="KILL_SWITCH_EMERGENCY_STOP")
+        closed_paper.append(f"{sym} ({pos.get('direction')})")
+
+    closed_delta: List[str] = []
+    if DELTA_BROKER.enabled:
+        delta_positions = DELTA_BROKER.get_formatted_open_positions()
+        for dpos in delta_positions:
+            dsym = dpos.get("symbol")
+            if dsym:
+                try:
+                    DELTA_BROKER.close_position_on_exchange(dsym)
+                    closed_delta.append(dsym)
+                except Exception as dex:
+                    log.error("Error closing Delta position for %s: %s", dsym, dex)
+
+    # Pause 24/7 scanning
+    SCANNING_ACTIVE.clear()
+
+    alert_lines = [
+        "🛑 *EMERGENCY KILL SWITCH ACTIVATED*",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "• *Action:* All open positions emergency closed at market.",
+        f"• *Paper Positions Closed ({len(closed_paper)}):* {', '.join(closed_paper) if closed_paper else 'None'}",
+        f"• *Delta Positions Closed ({len(closed_delta)}):* {', '.join(closed_delta) if closed_delta else 'None'}",
+        "• *Scanner Status:* ⏸️ **PAUSED** (Zero new entries will be taken)",
+        "━━━━━━━━━━━━━━━━━━━━",
+    ]
+    if telegram_configured():
+        send_telegram("\n".join(alert_lines), parse_mode="Markdown")
+
+    log.critical("EMERGENCY KILL SWITCH ACTIVATED: Flattened %d paper, %d delta. Scanner PAUSED.",
+                 len(closed_paper), len(closed_delta))
+
+    return {
+        "status": "ALL_CLOSED",
+        "scanning_active": False,
+        "closed_paper": closed_paper,
+        "closed_delta": closed_delta,
+        "message": "Emergency Kill Switch Activated. All open positions flattened and scanner paused.",
+    }
 
 
 @app.get("/api/adaptive-config")

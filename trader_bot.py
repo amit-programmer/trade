@@ -91,8 +91,10 @@ from engine_risk_budget import RiskBudgetManager
 from engine_exit_manager import generate_exit_plan, check_trade_stage
 from engine_entry_watcher import check_micro_entry
 from engine_macro_filter import get_crypto_sentiment, check_macro_event_block
+from engine_trend import get_universal_trend, get_universal_trend_from_stream
+from engine_gold_strategy import validate_gold_trade_preconditions
 from engine_whale_tracker import get_whale_derivatives_data
-from engine_paper_broker import PAPER_BROKER, PaperBroker
+from engine_paper_broker import PAPER_BROKER, PaperBroker, record_trade_audit
 from engine_delta_broker import DELTA_BROKER, DeltaTestnetBroker
 from engine_adaptive_tuner import (
     load_adaptive_config,
@@ -312,6 +314,8 @@ class StrategyConfig:
     tap_tolerance_atr: float = 1.0 # if only the last candle tapped the OB, price must still be near
     stop_buffer_atr: float = 0.25  # reference stop = sweep extreme -/+ buffer * ATR
     rr: float = 2.0                # reference take-profit in R multiples
+    require_fvg: bool = True       # requires Fair Value Gap (FVG) overlap with OB
+    min_rr: float = 2.0            # minimum reward-to-risk ratio (filters sub-2.0R setups)
 
 
 CFG = StrategyConfig(
@@ -328,6 +332,8 @@ CFG = StrategyConfig(
     tap_tolerance_atr=env_float("TAP_TOLERANCE_ATR", 1.0),
     stop_buffer_atr=env_float("STOP_BUFFER_ATR", 0.25),
     rr=env_float("RR", 2.0),
+    require_fvg=env_bool("REQUIRE_FVG_CONFLUENCE", True),
+    min_rr=env_float("MIN_RR", 2.0),
 )
 
 # Apply dynamic / learned parameters from adaptive_config.json if present
@@ -787,7 +793,8 @@ def verify_market_data_freshness(
         if fetched_at is not None:
             age = now - float(fetched_at)
             if age > max_age_seconds:
-                return False, f"SKIPPED: STALE_MARKET_DATA ({symbol} candle fetch age {age:.1f}s > {max_age_seconds:g}s limit)"
+                log.warning("🚫 STALE_GUARD_TRIGGERED: %s candle fetch age %.1fs > %.0fs limit", symbol, age, max_age_seconds)
+                return False, f"STALE_GUARD_TRIGGERED: SKIPPED: STALE_MARKET_DATA ({symbol} candle fetch age {age:.1f}s > {max_age_seconds:g}s limit)"
 
         # Check last closed candle timestamp for sub-5m intervals
         if "close_time" in df.columns:
@@ -799,7 +806,8 @@ def verify_market_data_freshness(
                 if tf in ("1s", "1m", "3m"):
                     candle_age = now - last_close_s
                     if candle_age > (max_age_seconds + 60.0):
-                        return False, f"SKIPPED: STALE_MARKET_DATA ({symbol} candle close age {candle_age:.1f}s > {max_age_seconds:g}s limit)"
+                        log.warning("🚫 STALE_GUARD_TRIGGERED: %s candle close age %.1fs > %.0fs limit", symbol, candle_age, max_age_seconds)
+                        return False, f"STALE_GUARD_TRIGGERED: SKIPPED: STALE_MARKET_DATA ({symbol} candle close age {candle_age:.1f}s > {max_age_seconds:g}s limit)"
             except Exception:
                 pass
 
@@ -809,7 +817,8 @@ def verify_market_data_freshness(
         if last_ts is not None:
             age = now - float(last_ts)
             if age > max_age_seconds:
-                return False, f"SKIPPED: STALE_MARKET_DATA ({symbol} ticker price age {age:.1f}s > {max_age_seconds:g}s limit)"
+                log.warning("🚫 STALE_GUARD_TRIGGERED: %s ticker price age %.1fs > %.0fs limit", symbol, age, max_age_seconds)
+                return False, f"STALE_GUARD_TRIGGERED: SKIPPED: STALE_MARKET_DATA ({symbol} ticker price age {age:.1f}s > {max_age_seconds:g}s limit)"
 
     return True, "OK"
 
@@ -845,10 +854,19 @@ class Setup:
     macro_data: Optional[Dict[str, Any]] = None # Crypto Fear & Greed sentiment
     whale_data: Optional[Dict[str, Any]] = None # Derivatives OI & Top Trader Ratio
     micro_entry: Optional[Dict[str, Any]] = None # 1m micro-timeframe rejection check
+    fvg_lo: Optional[float] = None              # Fair Value Gap lower bound
+    fvg_hi: Optional[float] = None              # Fair Value Gap upper bound
 
     @property
     def key(self) -> str:
         return f"{self.symbol}|{self.timeframe}|{self.direction}|{int(self.sweep_time.timestamp())}"
+
+
+def zones_overlap(zone_a: Tuple[float, float], zone_b: Tuple[float, float], tolerance: float = 0.0) -> bool:
+    """Returns True if two price zones [low_a, high_a] and [low_b, high_b] overlap (with optional tolerance)."""
+    lo_a, hi_a = min(zone_a), max(zone_a)
+    lo_b, hi_b = min(zone_b), max(zone_b)
+    return max(lo_a, lo_b) <= (min(hi_a, hi_b) + tolerance)
 
 
 def _swing_idx(arr: np.ndarray, k: int, kind: str) -> List[int]:
@@ -929,6 +947,23 @@ def _detect_long(o, h, l, c, atr, price, cfg: StrategyConfig) -> Optional[dict]:
                 continue
             ob_lo, ob_hi = (c[ob], o[ob]) if cfg.ob_use_body else (l[ob], h[ob])
 
+            # --- Step 3c: Fair Value Gap (FVG) Confluence --------------------------
+            # Rule: 3-candle imbalance (Bullish FVG: Candle 1 High < Candle 3 Low)
+            # Both OB and FVG must overlap or be contiguous for high-conviction SMC entry.
+            fvg_lo, fvg_hi = 0.0, 0.0
+            if getattr(cfg, "require_fvg", True):
+                fvg_found = False
+                tol = (cfg.tap_tolerance_atr * atr[d]) if d < len(atr) else 0.0
+                for j in range(max(1, s), min(n - 1, d + 3)):
+                    if h[j - 1] < l[j + 1]:
+                        gap = (h[j - 1], l[j + 1])
+                        if zones_overlap((ob_lo, ob_hi), gap, tolerance=tol):
+                            fvg_found = True
+                            fvg_lo, fvg_hi = gap
+                            break
+                if not fvg_found:
+                    continue
+
             # --- invalidation ------------------------------------------------------
             if d + 1 < n and c[d + 1:].min() < ob_lo:   # a close below the OB kills it
                 continue
@@ -946,7 +981,7 @@ def _detect_long(o, h, l, c, atr, price, cfg: StrategyConfig) -> Optional[dict]:
                 continue
 
             return dict(s=s, d=d, level=level, extreme=extreme, ob_lo=ob_lo, ob_hi=ob_hi,
-                        retest="live" if live_in else "wick")
+                        fvg_lo=fvg_lo, fvg_hi=fvg_hi, retest="live" if live_in else "wick")
     return None
 
 
@@ -973,6 +1008,61 @@ def compute_trend(df: pd.DataFrame) -> str:
         return "NEUTRAL"
 
 
+def _df_to_trend_candles(df: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
+    """Converts an OHLCV DataFrame into candle dicts expected by engine_trend."""
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        return []
+    candles: List[Dict[str, Any]] = []
+    for idx, row in df.iterrows():
+        t_val = row.get("open_time", row.get("time", row.get("close_time", idx)))
+        if hasattr(t_val, "timestamp"):
+            t_ms = int(t_val.timestamp() * 1000)
+        else:
+            t_ms = int(t_val) if isinstance(t_val, (int, float)) else 0
+        candles.append({
+            "time": t_ms,
+            "open": float(row["open"]),
+            "high": float(row["high"]),
+            "low": float(row["low"]),
+            "close": float(row["close"]),
+            "volume": float(row.get("volume", 0.0)),
+        })
+    return candles
+
+
+def get_htf_trend(
+    symbol: str,
+    timeframe: str = "4h",
+    df: Optional[pd.DataFrame] = None,
+    client: Optional[Any] = None,
+) -> str:
+    """
+    Computes Universal Multi-Timeframe Trend Consensus via engine_trend:
+      - Daily (50-EMA) and 4h (50-EMA) MUST agree strictly.
+      - Both bullish -> BULLISH
+      - Both bearish -> BEARISH
+      - Disagree / insufficient data -> RANGE
+    """
+    try:
+        if client is not None:
+            df_daily = client.klines(symbol, "1d", 100)
+            df_4h = df if (df is not None and isinstance(df, pd.DataFrame) and len(df) >= 50 and timeframe == "4h") else client.klines(symbol, "4h", 100)
+            c_daily = _df_to_trend_candles(df_daily)
+            c_4h = _df_to_trend_candles(df_4h)
+            if c_daily and c_4h:
+                return get_universal_trend(c_daily, c_4h)
+
+        if df is not None and isinstance(df, pd.DataFrame) and len(df) >= 15:
+            candles = _df_to_trend_candles(df)
+            if candles:
+                return get_universal_trend_from_stream(candles)
+
+        return "RANGE"
+    except Exception as exc:
+        log.debug("get_htf_trend error for %s (%s): %s", symbol, timeframe, exc)
+        return "RANGE"
+
+
 def detect_setup(df: pd.DataFrame, symbol: str, price: float, cfg: StrategyConfig, tf: str = "15m") -> List[Setup]:
     if len(df) < cfg.lookback + 2 * cfg.swing_k + 20:
         raise BinanceError(f"{symbol} ({tf}): not enough candles ({len(df)})")
@@ -991,10 +1081,14 @@ def detect_setup(df: pd.DataFrame, symbol: str, price: float, cfg: StrategyConfi
         cur_atr = float(atr[hit["d"]]) if hit["d"] < len(atr) else float(atr[-1])
         entry = (hit["ob_lo"] + hit["ob_hi"]) / 2
         stop = hit["extreme"] - cfg.stop_buffer_atr * cur_atr
-        target = entry + cfg.rr * (entry - stop)
-        out.append(Setup(symbol, tf, "LONG", times[hit["s"]], times[hit["d"]],
-                         hit["level"], hit["extreme"], hit["ob_lo"], hit["ob_hi"],
-                         entry, stop, target, hit["retest"], price, atr=cur_atr))
+        risk_r = abs(entry - stop)
+        target = entry + cfg.rr * risk_r
+        # Kami 3: Check min RR >= 2.0
+        if risk_r > 0 and (abs(target - entry) / risk_r) >= getattr(cfg, "min_rr", 2.0):
+            out.append(Setup(symbol, tf, "LONG", times[hit["s"]], times[hit["d"]],
+                             hit["level"], hit["extreme"], hit["ob_lo"], hit["ob_hi"],
+                             entry, stop, target, hit["retest"], price, atr=cur_atr,
+                             fvg_lo=hit.get("fvg_lo"), fvg_hi=hit.get("fvg_hi")))
 
     # SHORT = mirror image (flip signs; highs become lows and vice-versa)
     hit = _detect_long(-o, -l, -h, -c, atr, -price, cfg)
@@ -1004,9 +1098,15 @@ def detect_setup(df: pd.DataFrame, symbol: str, price: float, cfg: StrategyConfi
         level, extreme = -hit["level"], -hit["extreme"]
         entry = (ob_lo + ob_hi) / 2
         stop = extreme + cfg.stop_buffer_atr * cur_atr
-        target = entry - cfg.rr * (stop - entry)
-        out.append(Setup(symbol, tf, "SHORT", times[hit["s"]], times[hit["d"]],
-                         level, extreme, ob_lo, ob_hi, entry, stop, target, hit["retest"], price, atr=cur_atr))
+        risk_r = abs(stop - entry)
+        target = entry - cfg.rr * risk_r
+        # Kami 3: Check min RR >= 2.0
+        if risk_r > 0 and (abs(entry - target) / risk_r) >= getattr(cfg, "min_rr", 2.0):
+            f_lo = -hit.get("fvg_hi") if hit.get("fvg_hi") else 0.0
+            f_hi = -hit.get("fvg_lo") if hit.get("fvg_lo") else 0.0
+            out.append(Setup(symbol, tf, "SHORT", times[hit["s"]], times[hit["d"]],
+                             level, extreme, ob_lo, ob_hi, entry, stop, target, hit["retest"], price, atr=cur_atr,
+                             fvg_lo=f_lo, fvg_hi=f_hi))
     return out
 
 
@@ -1925,8 +2025,11 @@ def generate_ai_insight(setup: Setup, now: datetime) -> Optional[Dict[str, Any]]
         "- Market Regime must be one of: TRENDING_BULLISH, TRENDING_BEARISH, RANGING, CHOPPY.\n"
         "- In a RANGING regime: Sweeps of range highs/lows into opposing order blocks are prime setups.\n"
         "You MUST integrate the Time Machine (Monte Carlo 10,000 permutations) empirical odds into your decision:\n"
-        "- If empirical Win Probability >= 55% with Positive Edge: reinforce 'A' or 'A+' grade and verdict APPROVE.\n"
-        "- If empirical Win Probability < 45% or Negative Edge: downgrade to 'C' or 'D' and verdict REJECT with trade_pick 'NO - SKIP TRADE' because mathematical edge is absent.\n"
+        "- DIRECTIONAL RIGOR:\n"
+        "  * For LONG setups: Longs must be extremely strict! Win Probability MUST be >= 62% with Positive Edge. Only assign 'A' or 'A+' grade to Long. Do NOT approve Grade B for Long setups.\n"
+        "  * For SHORT setups: Win Probability MUST be >= 57% with Positive Edge. Grade 'B' or 'A' is acceptable for Shorts.\n"
+        "- If empirical Win Probability < 50% or Negative Edge: downgrade to 'C' or 'D' and verdict REJECT with trade_pick 'NO - SKIP TRADE' because mathematical edge is absent.\n"
+        "- If in any doubt, especially on Longs: assign Grade C. Missed trade is better than a losing trade.\n"
         "- If Whale Derivatives show heavy opposing positioning (e.g. >70% opposite flow), factor exhaustion liquidation risk.\n\n"
         "You MUST calculate dynamic risk parameters:\n"
         "- suggested_entry: exact optimal entry level inside or at the Order Block.\n"
@@ -2046,35 +2149,61 @@ def generate_ai_insight(setup: Setup, now: datetime) -> Optional[Dict[str, Any]]
             payload["model"] = "llama-3.1-8b-instant"
             time.sleep(2)
 
-    # Groq AI Rate-Limit (429) & Exception Shield: Return safe fallback Grade C / SKIP
-    log.warning("GROQ_RATE_LIMITED_SKIPPED: Groq API unavailable or rate-limited. Applying safe fallback Grade C / SKIP.")
+    # Groq Down Rule: When Groq is down/unreachable, do NOT take blind trades.
+    # Only manage existing open trades and alert via Telegram.
+    global _LAST_GROQ_DOWN_ALERT_TIME
+    log.warning("Groq Down - New entries paused, only managing open trades")
+    now_t = time.time()
+    if "_LAST_GROQ_DOWN_ALERT_TIME" not in globals():
+        _LAST_GROQ_DOWN_ALERT_TIME = 0.0
+    if now_t - _LAST_GROQ_DOWN_ALERT_TIME > 900.0:  # 15 minutes notification throttle
+        _LAST_GROQ_DOWN_ALERT_TIME = now_t
+        # Dispatch alert if Telegram is configured and not running a test suite
+        is_testing = any("test" in arg.lower() for arg in sys.argv)
+        if telegram_configured() and not is_testing:
+            try:
+                send_telegram(
+                    "⚠️ *AI ENGINE OFFLINE / RATE-LIMITED*\n"
+                    "━━━━━━━━━━━━━━━━━━━━\n"
+                    "• *Status:* Groq API unreachable or rate-limited.\n"
+                    "• *Action:* New trade entries **PAUSED**.\n"
+                    "• *Policy:* Managing existing open positions only (Zero blind entries).\n"
+                    "━━━━━━━━━━━━━━━━━━━━",
+                    parse_mode="Markdown",
+                )
+            except Exception:
+                pass
+
     return {
         "trade_pick": "NO - SKIP TRADE",
-        "trade_pick_reason": "AI evaluation bypassed due to Groq rate limit / service outage (GROQ_RATE_LIMITED_SKIPPED).",
+        "trade_pick_reason": "AI evaluation bypassed due to Groq rate limit / service outage (GROQ_RATE_LIMITED_SKIPPED / GROQ_DOWN_RULE_ACTIVE).",
         "setup_grade": "C",
         "confidence_score": 30,
         "verdict": "REJECT",
         "market_regime": "CHOPPY",
-        "regime_analysis": "Automated safe fallback active: Groq rate limit shield.",
+        "regime_analysis": "Automated safe fallback active: Groq Down Rule prevents blind entries.",
         "dynamic_risk": {
             "suggested_entry": setup.entry,
             "suggested_sl": setup.stop,
             "suggested_tp": setup.target,
             "risk_reward_ratio": round(abs(setup.target - setup.entry) / max(abs(setup.entry - setup.stop), 1e-6), 2),
-            "sl_tp_rationale": "Default technical bounds (Groq rate-limit shield active)",
+            "sl_tp_rationale": "Default technical bounds (Groq Down protection active)",
         },
         "liquidity_target": "N/A",
         "actionable_bias": "SKIP TRADE",
-        "ai_suggestion_for_trade": "GROQ_RATE_LIMITED_SKIPPED: Setup safely bypassed under rate limit protection.",
-        "summary_rationale": "Fallback triggered by Groq rate-limit shield to ensure zero-crash pipeline continuity.",
+        "ai_suggestion_for_trade": "GROQ_RATE_LIMITED_SKIPPED: Groq Down Rule active. New entries paused while Groq is unreachable. Managing open trades only.",
+        "summary_rationale": "Fallback triggered by Groq Down Rule to protect capital against blind unvalidated trades.",
     }
 
 
-def is_high_confidence_setup(ai_data: Optional[Dict[str, Any]]) -> bool:
+def is_high_confidence_setup(ai_data: Optional[Dict[str, Any]], direction: str = "LONG", sim_data: Optional[Dict[str, Any]] = None) -> bool:
     """
-    Evaluates whether setup meets strict institutional quality criteria.
-    Requires Grade in ('A+', 'A', 'B+'), verdict == 'APPROVE', trade_pick starting with 'YES', and confidence >= 65.
-    If AI is not configured or failed, returns True to allow fallback alerts.
+    Evaluates whether setup meets strict institutional quality criteria:
+    - Long is strict: Must be Grade A+ or Grade A (Grade B Long strictly REJECTED).
+             Requires Confidence >= 70, verdict == 'APPROVE', trade_pick 'YES',
+             and Monte Carlo calibrated win probability >= 60%.
+    - Short: Grade A+, A, B+, B accepted. Requires Confidence >= 65, verdict == 'APPROVE',
+             trade_pick 'YES', and Monte Carlo calibrated win probability >= 50%.
     """
     if not ai_data:
         return True
@@ -2082,10 +2211,30 @@ def is_high_confidence_setup(ai_data: Optional[Dict[str, Any]]) -> bool:
     confidence = int(ai_data.get("confidence_score", 0))
     verdict = str(ai_data.get("verdict", "")).strip().upper()
     pick = str(ai_data.get("trade_pick", "")).strip().upper()
+    is_long = str(direction).upper() in ("LONG", "BUY")
 
-    if grade in ("A+", "A", "B+") and verdict == "APPROVE" and "YES" in pick and confidence >= 65:
-        return True
-    return False
+    # Monte Carlo probability calibration check (Threshold 60% for Long, 55% for Short)
+    if sim_data:
+        sim_win_prob = float(sim_data.get("target_pct_raw", 50.0))
+        if is_long and sim_win_prob < 60.0:
+            return False
+        elif not is_long and sim_win_prob < 55.0:
+            return False
+
+    if is_long:
+        # Long MUST be Grade A or A+ (Grade B Long rejected)
+        if grade not in ("A+", "A"):
+            return False
+        if confidence < 70 or verdict != "APPROVE" or "YES" not in pick:
+            return False
+    else:
+        # Short allows Grade B as well
+        if grade not in ("A+", "A", "B+", "B"):
+            return False
+        if confidence < 65 or verdict != "APPROVE" or "YES" not in pick:
+            return False
+
+    return True
 
 
 def format_ai_insight_text(data: Dict[str, Any]) -> str:
@@ -2646,27 +2795,134 @@ def roll_day_if_needed(state: dict, now: datetime, client: Optional[BinanceClien
 # =============================================================================
 # MAIN SCAN CYCLE
 # =============================================================================
-def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataFrame] = None, client: Optional[BinanceClient] = None) -> Optional[str]:
-    """Generate structured Groq AI insight, render chart to Cloudinary, apply confidence filter, send Telegram photo alert, and queue Google Sheets row."""
-    log.info("SETUP %s %s (%s) | price %s | OB %s-%s", setup.symbol, setup.direction, setup.timeframe,
-             fmt_price(setup.price), fmt_price(setup.ob_low), fmt_price(setup.ob_high))
+def load_symbol_config(symbol: str, timeframe: Optional[str] = None) -> Dict[str, Any]:
+    """Loads per-symbol config from config.json FINAL_CONFIG (shared with engine_backtester)."""
+    try:
+        cfg_path = BASE_DIR / "config.json"
+        if cfg_path.exists():
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            fc = data.get("FINAL_CONFIG", {})
+            sym_upper = symbol.upper()
+            base_cfg = dict(fc.get(sym_upper, {}))
+            if timeframe:
+                tf_cfg = fc.get(f"{sym_upper}_{timeframe.lower()}", {})
+                if isinstance(tf_cfg, dict) and tf_cfg:
+                    base_cfg.update(tf_cfg)
+            return base_cfg
+    except Exception:
+        pass
+    return {}
 
-    # 0a. Capital Preservation Guards: Max Concurrent Open Trades & Daily Drawdown Hard-Stop
-    open_count = len(PAPER_BROKER.get_open_positions())
+
+def validate_setup_guards(
+    setup: Setup,
+    state: dict,
+    df: Optional[pd.DataFrame] = None,
+    client: Optional[BinanceClient] = None,
+) -> Tuple[bool, Optional[str]]:
+    """
+    Evaluates all institutional capital preservation guards & trend filter:
+    0. 200-EMA Multi-Timeframe Trend Gate (Blocks counter-trend trades)
+    1. Risk Budget Manager (Correlation limits, daily loss, weekly loss, max concurrent)
+    2. Stale Data Guard (180s freshness limit)
+    3. Macro Event Buffer (30m pre-event slippage block)
+    4. Anti-Tilt Lockout Guard (3 losses -> 4h cooldown)
+    5. Flash Crash Circuit Breaker
+    6. Pair Correlation & Synthetic Over-Leverage Guard
+    7. Bid-Ask Spread Guard (< 0.08%)
+    8. Funding Rate Squeeze Gate
+    """
+    # -1. Per-Symbol Config & Directional Gate (config.json FINAL_CONFIG)
+    _sym_cfg = load_symbol_config(setup.symbol, timeframe=setup.timeframe)
+    if _sym_cfg:
+        _cfg_max_daily = _sym_cfg.get("max_trades_per_day", _sym_cfg.get("max_per_day"))
+        if _cfg_max_daily == 0:
+            state["alerted"][setup.key] = time.time()
+            return False, f"CONFIG_BLOCKED: {setup.symbol} is disabled (max_trades_per_day=0) in config.json"
+        if setup.direction in ("LONG", "BUY") and not _sym_cfg.get("long_enabled", True):
+            state["alerted"][setup.key] = time.time()
+            return False, f"DIRECTION_BLOCKED: LONG disabled for {setup.symbol} in config.json"
+        if setup.direction in ("SHORT", "SELL") and not _sym_cfg.get("short_enabled", True):
+            state["alerted"][setup.key] = time.time()
+            return False, f"DIRECTION_BLOCKED: SHORT disabled for {setup.symbol} in config.json"
+
+    # -0.5. Commodity (Gold/Silver) Institutional Precondition Gate (shared with engine_backtester_gold)
+    if setup.symbol.upper() in ("XAUTUSDT", "PAXGUSDT", "XAGUSDT"):
+        try:
+            c_daily = []
+            c_4h = None
+            if client is not None and hasattr(client, "klines"):
+                df_d = client.klines(setup.symbol, "1d", 100)
+                df_4h = client.klines(setup.symbol, "4h", 100)
+                if isinstance(df_d, pd.DataFrame):
+                    c_daily = _df_to_trend_candles(df_d)
+                if isinstance(df_4h, pd.DataFrame):
+                    c_4h = _df_to_trend_candles(df_4h)
+            elif df is not None and isinstance(df, pd.DataFrame):
+                c_daily = _df_to_trend_candles(df)
+
+            today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            today_sym_trades = sum(
+                1 for p in (PAPER_BROKER.get_open_positions() + PAPER_BROKER.get_closed_positions())
+                if str(p.get("symbol", "")).upper() == setup.symbol.upper()
+                and str(p.get("opened_at") or p.get("created_at") or "").startswith(today_utc)
+            )
+            gold_ok, gold_reason = validate_gold_trade_preconditions(
+                symbol=setup.symbol,
+                direction=setup.direction,
+                candles_daily=c_daily,
+                candles_4h=c_4h,
+                trades_taken_today=today_sym_trades,
+            )
+            if not gold_ok:
+                log.warning("🪙 GOLD_GATE_TRIGGERED (%s %s): %s", setup.symbol, setup.direction, gold_reason)
+                state["alerted"][setup.key] = time.time()
+                return False, gold_reason
+        except Exception as _g_exc:
+            log.debug("Gold precondition gate check error: %s", _g_exc)
+
+    # 0. Universal Multi-Timeframe Trend Consensus Gate (Daily 50-EMA + 4h 50-EMA)
+    trend_filter_on = os.getenv("TREND_FILTER_ENABLED", "true").lower() == "true"
+    trend_tf = os.getenv("TREND_TIMEFRAME", "4h")
+    trend = get_htf_trend(setup.symbol, timeframe=trend_tf, df=df, client=client)
+    if trend_filter_on:
+        if trend == "RANGE":
+            log.warning("🚫 TREND_BLOCK_TRIGGERED: %s %s blocked - Daily/4h Universal Trend is RANGE", setup.symbol, setup.direction)
+            state["alerted"][setup.key] = time.time()
+            return False, "TREND_BLOCK_TRIGGERED: Counter-trend/chop blocked in Universal RANGE market"
+        elif trend == "BEARISH" and setup.direction in ("LONG", "BUY"):
+            log.warning("🚫 TREND_BLOCK_TRIGGERED: %s LONG blocked - %s Trend is BEARISH", setup.symbol, trend_tf)
+            state["alerted"][setup.key] = time.time()
+            return False, f"TREND_BLOCK_TRIGGERED: Counter-trend LONG blocked in {trend_tf} BEARISH market"
+        elif trend == "BULLISH" and setup.direction in ("SHORT", "SELL"):
+            log.warning("🚫 TREND_BLOCK_TRIGGERED: %s SHORT blocked - %s Trend is BULLISH", setup.symbol, trend_tf)
+            state["alerted"][setup.key] = time.time()
+            return False, f"TREND_BLOCK_TRIGGERED: Counter-trend SHORT blocked in {trend_tf} BULLISH market"
+
+    # 1. Capital Preservation & Risk Limits
+    open_positions = PAPER_BROKER.get_open_positions()
+    open_count = len(open_positions)
     today_loss = PAPER_BROKER.get_today_realized_loss_usd()
-    can_open, risk_block_reason = RISK_MGR.can_open_trade(open_count, today_loss)
+    weekly_loss = PAPER_BROKER.get_weekly_realized_loss_usd()
+    can_open, risk_block_reason = RISK_MGR.can_open_trade(
+        current_open_count=open_count,
+        today_realized_loss=today_loss,
+        pair=setup.symbol,
+        open_positions=open_positions,
+        weekly_realized_loss=weekly_loss,
+        trend=trend,
+        direction=setup.direction,
+    )
     if not can_open:
         log.warning("Setup %s %s skipped: %s", setup.symbol, setup.direction, risk_block_reason)
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, risk_block_reason
 
-    # 0b. Stale Data & Timestamp Sanity Guard (3 minutes = 180s)
     is_fresh, freshness_msg = verify_market_data_freshness(setup.symbol, df=df, client=client, max_age_seconds=180.0)
     if not is_fresh:
         log.warning("%s on %s %s. Halting order trigger.", freshness_msg, setup.symbol, setup.direction)
-        return None
+        return False, freshness_msg
 
-    # 0c. Check 30-Minute High-Impact Macro Economic Event Buffer
     macro_block = check_macro_event_block(buffer_pre_min=30, buffer_post_min=15)
     if macro_block.get("is_blocked"):
         log.warning("High-Impact Macro Event active: %s. Skipping setup execution on %s %s.",
@@ -2681,44 +2937,57 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
         )
         send_telegram(warn_msg, parse_mode="Markdown")
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, "Macro event active"
 
-    # 0d. Institutional Shield: Anti-Tilt Lockout Guard (3 consecutive losses -> 4h cooldown)
     closed_history = PAPER_BROKER.get_all_historical_closed_positions()
     is_tilt_locked, tilt_msg, _ = check_anti_tilt_lockout(closed_history)
     if is_tilt_locked:
         log.warning("Setup %s %s blocked by Anti-Tilt Guard: %s", setup.symbol, setup.direction, tilt_msg)
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, tilt_msg
 
-    # 0e. Institutional Shield: Flash Crash / Cascade Liquidation Circuit Breaker
     cb_tripped, cb_msg = check_flash_crash_circuit_breaker(client=client)
     if cb_tripped:
         log.warning("Setup %s %s blocked by Circuit Breaker: %s", setup.symbol, setup.direction, cb_msg)
-        return None
+        return False, cb_msg
 
-    # 0f. Institutional Shield: Pair Correlation & Synthetic Over-Leverage Guard
     corr_ok, corr_msg = check_correlation_risk(setup.symbol, setup.direction, PAPER_BROKER.get_open_positions())
     if not corr_ok:
         log.warning("Setup %s %s blocked by Correlation Guard: %s", setup.symbol, setup.direction, corr_msg)
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, corr_msg
 
-    # 0g. Institutional Shield: Real-Time Bid-Ask Spread Guard (< 0.08% allowable)
     spread_ok, spread_msg, _ = check_market_spread(setup.symbol, client=client, max_spread_pct=0.08)
     if not spread_ok:
         log.warning("Setup %s %s blocked by Spread Guard: %s", setup.symbol, setup.direction, spread_msg)
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, spread_msg
 
-    # 0h. Institutional Shield: Funding Rate Squeeze Gate
     funding_ok, funding_msg, _ = check_funding_rate_gate(setup.symbol, setup.direction, client=client)
     if not funding_ok:
         log.warning("Setup %s %s blocked by Funding Rate Gate: %s", setup.symbol, setup.direction, funding_msg)
         state["alerted"][setup.key] = time.time()
-        return None
+        return False, funding_msg
 
-    # 1. Run Time Machine (Monte Carlo Simulator - 10,000 runs)
+    return True, None
+
+
+def enrich_setup_intelligence(
+    setup: Setup,
+    now: datetime,
+    df: Optional[pd.DataFrame] = None,
+    client: Optional[BinanceClient] = None,
+) -> None:
+    """
+    Enriches setup with quantitative simulations, AI insights, and visual evidence:
+    - Monte Carlo statistical probability
+    - Position risk sizing & dynamic multi-target exit plans
+    - Whale derivatives & sentiment
+    - Micro-timeframe 1m confirmation
+    - Groq LLM structured grading
+    - Cloudinary chart generation
+    """
+    # 1. Monte Carlo Simulation (10,000 runs)
     try:
         sim_results = run_monte_carlo_simulation(
             df if df is not None else [],
@@ -2732,8 +3001,11 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
     except Exception as exc:
         log.warning("Time Machine Monte Carlo simulation failed: %s", exc)
 
-    # 2. Calculate Dynamic Risk & Budget Sizing (with Weekend Risk Multiplier)
+    # 2. Risk Sizing & Multi-Target Exit Plan
     try:
+        open_positions = PAPER_BROKER.get_open_positions()
+        open_count = len(open_positions)
+        today_loss = PAPER_BROKER.get_today_realized_loss_usd()
         weekend_mult = get_weekend_risk_multiplier()
         risk_data = RISK_MGR.calculate_position(
             entry=setup.entry,
@@ -2748,7 +3020,6 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
     except Exception as exc:
         log.warning("Risk budget calculation failed: %s", exc)
 
-    # 3. Generate Multi-Target Dynamic Exit Plan (TP1, TP2, TP3 runner, BE)
     try:
         exit_plan = generate_exit_plan(
             entry=setup.entry,
@@ -2760,7 +3031,7 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
     except Exception as exc:
         log.warning("Exit plan generation failed: %s", exc)
 
-    # 4. Fetch Smart Money Whale Derivatives & Macro Sentiment
+    # 3. Macro Sentiment & Whale Derivatives
     try:
         setup.macro_data = get_crypto_sentiment()
     except Exception:
@@ -2770,7 +3041,7 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
     except Exception:
         pass
 
-    # 4b. Micro-Timeframe (1m) Entry Watcher check
+    # 4. Micro-Timeframe (1m) Entry Confirmation
     if client:
         try:
             df_1m = client.klines(setup.symbol, "1m", 10)
@@ -2788,26 +3059,33 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
         except Exception as exc:
             log.warning("Micro-entry 1m check failed: %s", exc)
 
-    # 5. Fetch structured Groq AI insight (JSON mode with Qwen 27B)
+    # 5. Groq AI Structured Insight
     ai_data = generate_ai_insight(setup, now)
     setup.ai_data = ai_data
     setup.ai_insight = format_ai_insight_text(ai_data) if ai_data else None
 
-    # Render chart to Cloudinary immediately (with PDO, PDH, PDL, PDC levels)
+    # 6. Chart Generation & Upload
     chart_url = None
     if df is not None:
         pdo, pdh, pdl, pdc = get_daily_levels(client, setup.symbol) if client else (None, None, None, None)
         chart_url = generate_and_upload_chart(df, setup=setup, pdo=pdo, pdh=pdh, pdl=pdl, pdc=pdc)
     setup.chart_url = chart_url
 
-    # Parse AI fields
+
+def dispatch_setup_execution(setup: Setup, now: datetime, state: dict) -> Optional[str]:
+    """
+    Executes trade (Autonomous or Semi-Autonomous) and dispatches notifications:
+    - Broker order placement (PaperBroker & DeltaTestnetBroker)
+    - Telegram interactive buttons / alert photo
+    - Google Sheets auditing
+    """
+    ai_data = setup.ai_data
     pick = ai_data.get("trade_pick", "YES - TAKE TRADE" if ai_data and ai_data.get("verdict") == "APPROVE" else "NO - SKIP TRADE") if ai_data else "N/A"
     pick_reason = ai_data.get("trade_pick_reason", ai_data.get("summary_rationale", "N/A")) if ai_data else "N/A"
     suggestion = ai_data.get("ai_suggestion_for_trade", ai_data.get("actionable_bias", "N/A")) if ai_data else "N/A"
     grade = ai_data.get("setup_grade", "N/A") if ai_data else "N/A"
     score = ai_data.get("confidence_score", "N/A") if ai_data else "N/A"
     regime = ai_data.get("market_regime", "N/A") if ai_data else "N/A"
-    verdict = ai_data.get("verdict", "N/A") if ai_data else "N/A"
     risk = ai_data.get("dynamic_risk", {}) if ai_data else {}
     dyn_entry = risk.get("suggested_entry", setup.entry) or setup.entry
     dyn_sl = risk.get("suggested_sl", setup.stop) or setup.stop
@@ -2816,11 +3094,9 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
     liq_target = ai_data.get("liquidity_target", "N/A") if ai_data else "N/A"
     actionable = ai_data.get("actionable_bias", "N/A") if ai_data else "N/A"
 
-    # 6. Check setup confidence level (High vs Caution)
-    is_high_conf = is_high_confidence_setup(ai_data)
+    is_high_conf = is_high_confidence_setup(ai_data, direction=setup.direction, sim_data=setup.sim_data)
     setup_status = f"Grade {grade} ({score}/100)" if ai_data else "Raw Strategy Setup"
 
-    # Register pending paper trade & determine execution flow based on Mode
     trade_id = f"{setup.symbol}_{int(time.time())}"
     exec_mode = get_execution_mode()
     auto_executed = False
@@ -2844,10 +3120,11 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
         if registered:
             score_num = float(score) if str(score).replace(".", "").isdigit() else 0.0
             min_exec_conf = float(load_adaptive_config().get("min_confidence_score", 75.0))
-            if exec_mode == "AUTONOMOUS" and score_num >= min_exec_conf and any(g in str(grade) for g in ("Grade A", "Grade A+")):
+            is_valid_grade_for_dir = any(g in str(grade) for g in ("Grade A", "Grade A+", "A", "A+")) if setup.direction == "LONG" else any(g in str(grade) for g in ("Grade A", "Grade A+", "Grade B", "Grade B+", "A", "A+", "B", "B+"))
+            if exec_mode == "AUTONOMOUS" and is_high_conf and score_num >= min_exec_conf and is_valid_grade_for_dir:
                 trade = PAPER_BROKER.approve_trade(trade_id)
                 if trade and trade.get("status") != "BLOCKED":
-                    delta_res = DELTA_BROKER.execute_approved_trade(trade)
+                    DELTA_BROKER.execute_approved_trade(trade)
                     auto_executed = True
                     reply_markup = None
                     log.info("🤖 AUTONOMOUS ZERO-TOUCH EXECUTION: %s %s trade_id=%s executed on broker", setup.symbol, setup.direction, trade_id)
@@ -2863,13 +3140,12 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
                     ]
                 }
 
-    # 7. Always dispatch Telegram Photo Alert with full AI suggestions, Monte Carlo odds, and buttons!
     msg = format_alert(setup, now, is_high_conf=is_high_conf)
     if auto_executed:
         msg = "🤖 *AUTONOMOUS ZERO-TOUCH TRADE EXECUTED (AI FULL AUTONOMY)*\n⚡ _Order executed immediately based on Grade A/A+ criteria_\n\n" + msg
-    sent = send_telegram_chart_alert(msg, photo_url=chart_url, parse_mode="Markdown", reply_markup=reply_markup)
+    sent = send_telegram_chart_alert(msg, photo_url=setup.chart_url, parse_mode="Markdown", reply_markup=reply_markup)
     if not sent and telegram_configured():
-        sent = send_telegram(msg, reply_markup=reply_markup)        # retry plain text without parse_mode if Markdown parsing failed
+        sent = send_telegram(msg, reply_markup=reply_markup)
         if not sent:
             log.warning("Alert for %s (%s) not delivered - will retry next cycle.", setup.symbol, setup.timeframe)
             return None
@@ -2880,7 +3156,6 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
         desc += f" [Pick: {pick} | Grade {grade}]"
     state["stats"]["alerts"].append(desc)
 
-    # 8. Queue row in Google Sheets "Alerts" tab
     queue_row(state, "Alerts", [
         fmt_ts(now), setup.symbol, setup.timeframe, setup.direction,
         f"Liquidity Sweep + OB Retest [{setup_status}]",
@@ -2890,19 +3165,43 @@ def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataF
         pick, pick_reason, suggestion,
         grade, score, regime,
         round(float(dyn_entry), 6), round(float(dyn_sl), 6), round(float(dyn_tp), 6), dyn_rr,
-        chart_url or "N/A",
+        setup.chart_url or "N/A",
     ])
 
-    # 9. Queue in dedicated "AI Trade Suggestions" tab
     queue_row(state, "AI Trade Suggestions", [
         fmt_ts(now), setup.symbol, setup.timeframe, setup.direction, round(setup.price, 6),
         pick, pick_reason, suggestion,
         grade, score, regime,
         round(float(dyn_entry), 6), round(float(dyn_sl), 6), round(float(dyn_tp), 6), dyn_rr,
         liq_target, actionable,
-        chart_url or "N/A",
+        setup.chart_url or "N/A",
     ])
     return desc
+
+
+def handle_setup(setup: Setup, now: datetime, state: dict, df: Optional[pd.DataFrame] = None, client: Optional[BinanceClient] = None) -> Optional[str]:
+    """
+    Decoupled Orchestrator for Setup Processing (Fix 1: Split God Node):
+    1. Guard Validation (7 Institutional Guards + 180s Stale Filter)
+    2. Intelligence Enrichment (Groq, Monte Carlo, Chart, Macro, Whales)
+    3. Execution & Notification Dispatch (Paper/Delta broker, Telegram, Sheets)
+    """
+    try:
+        log.info("SETUP %s %s (%s) | price %s | OB %s-%s", setup.symbol, setup.direction, setup.timeframe,
+                 fmt_price(setup.price), fmt_price(setup.ob_low), fmt_price(setup.ob_high))
+
+        passed, block_reason = validate_setup_guards(setup, state, df=df, client=client)
+        if not passed:
+            return None
+
+        enrich_setup_intelligence(setup, now, df=df, client=client)
+
+        desc = dispatch_setup_execution(setup, now, state)
+        return desc
+    except Exception as exc:
+        log.exception("Setup %s %s processing failed, continuing scan cycle: %s", setup.symbol, setup.direction, exc)
+        state["alerted"][setup.key] = time.time()
+        return None
 
 
 def run_cycle(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict, health: dict) -> None:
@@ -2910,6 +3209,11 @@ def run_cycle(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict
         return
     now = datetime.now(LOCAL_TZ)
     roll_day_if_needed(state, now, client=client)
+    # Issue 6 Fix: Adaptive Tuner Closed-Loop - reload dynamic config every scan cycle
+    try:
+        apply_adaptive_config_to_strategy(CFG)
+    except Exception:
+        pass
     stats = state["stats"]
     stats["scans"] += 1
 
@@ -2935,8 +3239,12 @@ def run_cycle(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict
                     log.warning("%s (%s): %s", sym, tf, exc)
                 STOP.wait(0.05)
 
-            # 2. Compute Higher-Timeframe (HTF) trend & structure (4h, 1h)
+            # 2. Compute Universal Multi-Timeframe Trend Consensus (Daily + 4h)
             htf_parts = []
+            trend_tf = os.getenv("TREND_TIMEFRAME", "4h")
+            df_htf = tf_dfs.get(trend_tf, tf_dfs.get("4h"))
+            htf_trend_4h = get_htf_trend(sym, timeframe=trend_tf, df=df_htf, client=client)
+
             for htf in ("4h", "1h"):
                 if htf in tf_dfs:
                     tr = compute_trend(tf_dfs[htf])
@@ -2944,9 +3252,21 @@ def run_cycle(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict
                     htf_parts.append(f"{htf} {ico} {tr}")
             htf_summary = " | ".join(htf_parts) if htf_parts else None
 
-            # 3. Detect Liquidity Sweep + OB Retest setups across all timeframes
+            # 3. Detect Liquidity Sweep + OB + FVG Retest setups across all timeframes
+            trend_filter_on = os.getenv("TREND_FILTER_ENABLED", "true").lower() == "true"
             for tf, df in tf_dfs.items():
                 for setup in detect_setup(df, sym, price, CFG, tf):
+                    # Step 0: Universal Trend Consensus Filter check
+                    if trend_filter_on:
+                        if htf_trend_4h == "RANGE":
+                            log.info("🚫 Filtered %s %s setup on %s - Universal Trend is RANGE", sym, setup.direction, tf)
+                            continue
+                        elif htf_trend_4h == "BULLISH" and setup.direction in ("SHORT", "SELL"):
+                            log.info("🚫 Filtered %s SHORT setup on %s (%s) - Universal Trend is BULLISH", sym, tf, trend_tf)
+                            continue
+                        elif htf_trend_4h == "BEARISH" and setup.direction in ("LONG", "BUY"):
+                            log.info("🚫 Filtered %s LONG setup on %s (%s) - Universal Trend is BEARISH", sym, tf, trend_tf)
+                            continue
                     setup.htf_bias = htf_summary
                     if htf_summary:
                         if setup.direction == "LONG":
@@ -3202,8 +3522,12 @@ def handle_telegram_start(client: BinanceClient, sheets: Optional[SheetsLogger],
             if sym_tfs:
                 mtf_trends.append(f"• *{sym}*: " + " | ".join(sym_tfs))
 
-            # Confluence check for setups
+            # Confluence check for setups (Universal Trend Consensus)
             htf_parts = []
+            trend_tf = os.getenv("TREND_TIMEFRAME", "4h")
+            df_htf = tf_dfs.get(trend_tf, tf_dfs.get("4h"))
+            htf_trend_4h = get_htf_trend(sym, timeframe=trend_tf, df=df_htf, client=client)
+
             for htf in ("4h", "1h"):
                 if htf in tf_dfs:
                     tr = compute_trend(tf_dfs[htf])
@@ -3213,9 +3537,17 @@ def handle_telegram_start(client: BinanceClient, sheets: Optional[SheetsLogger],
 
             # Detect any active setups
             sym_setups = []
+            trend_filter_on = os.getenv("TREND_FILTER_ENABLED", "true").lower() == "true"
             for tf, df in tf_dfs.items():
                 try:
                     for setup in detect_setup(df, sym, price, CFG, tf):
+                        if trend_filter_on:
+                            if htf_trend_4h == "RANGE":
+                                continue
+                            elif htf_trend_4h == "BULLISH" and setup.direction in ("SHORT", "SELL"):
+                                continue
+                            elif htf_trend_4h == "BEARISH" and setup.direction in ("LONG", "BUY"):
+                                continue
                         setup.htf_bias = htf_summary
                         desc = f"{setup.symbol} {setup.direction} ({tf}) @ {fmt_price(setup.price)}"
                         triggered.append(desc)

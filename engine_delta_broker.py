@@ -67,6 +67,60 @@ DEFAULT_CONTRACT_SPECS = {
     "XAUTUSDT": 0.01,
 }
 
+LOT_STEP: Dict[str, float] = {
+    "BTCUSDT": 0.001,
+    "ETHUSDT": 0.01,
+    "SOLUSDT": 0.1,
+    "XRPUSDT": 1.0,
+    "DOGEUSDT": 10.0,
+    "XAUTUSDT": 0.01,
+    "PAXGUSDT": 0.01,
+}
+
+
+def calculate_delta_quantity(
+    symbol: str,
+    entry: float,
+    sl: float,
+    risk: float = 20.0,
+    leverage: float = 10.0,
+    available_margin: float = 1000.0,
+) -> float:
+    """
+    Calculates Delta Exchange coin quantity from fixed USD risk, caps at 80% of
+    available margin at the given leverage, and rounds DOWN to the pair's lot step.
+    """
+    import math
+
+    entry = float(entry)
+    sl = float(sl)
+    sl_dist = abs(entry - sl)
+    if sl_dist <= 0 or entry <= 0 or leverage <= 0 or available_margin <= 0:
+        return 0.0
+
+    # Step 1: Risk-based quantity
+    qty = float(risk) / sl_dist
+
+    # Step 2 & 3: Delta margin cap (80% of available margin)
+    notional = qty * entry
+    required_margin = notional / float(leverage)
+    max_safe_margin = float(available_margin) * 0.8
+    if required_margin > max_safe_margin:
+        qty = (max_safe_margin * float(leverage)) / entry
+
+    # Step 4: Round DOWN cleanly to Delta lot step
+    clean_sym = symbol.upper().replace("-", "").replace("/", "")
+    step = LOT_STEP.get(clean_sym, DEFAULT_CONTRACT_SPECS.get(clean_sym, 0.01))
+    if step <= 0:
+        step = 0.01
+
+    steps = math.floor((qty + 1e-12) / step)
+    rounded = steps * step
+    if step >= 1.0:
+        return float(int(rounded))
+    decimals = max(0, len(f"{step:.10f}".rstrip("0").split(".")[1]))
+    return round(rounded, decimals)
+
 
 class DeltaTestnetBroker:
     def __init__(self) -> None:
@@ -317,6 +371,10 @@ class DeltaTestnetBroker:
 
     def get_wallet_balance(self) -> Dict[str, Any]:
         """Convenience alias for get_balance()."""
+        return self.get_balance()
+
+    def get_wallet(self) -> Dict[str, Any]:
+        """Alias for get_balance() to inspect Delta wallet state."""
         return self.get_balance()
 
     def get_order(self, order_id: int | str) -> Dict[str, Any]:
@@ -964,12 +1022,16 @@ class DeltaTestnetBroker:
 
         if not margin_check.get("sufficient", True):
             if avail_margin >= 3.0:
-                # User has real balance on Delta, but requested position size is too large.
-                # Auto-downscale size so trade executes cleanly within safe margin limits (75% buffer).
-                safe_margin = max(3.0, avail_margin * 0.75)
-                max_notional = safe_margin * 10.0  # 10x leverage
-                unit_notional = (contract_spec * entry_ref) if entry_ref > 0 else 1.0
-                downscaled_contracts = int(max_notional / unit_notional)
+                # Auto-downscale via margin-aware Delta quantity calculator (80% buffer, rounded down)
+                capped_qty = calculate_delta_quantity(
+                    symbol=symbol,
+                    entry=entry_ref,
+                    sl=stop_loss,
+                    risk=float(trade_setup.get("max_loss_usd", 20.0)),
+                    leverage=10.0,
+                    available_margin=avail_margin,
+                )
+                downscaled_contracts = self.normalize_contract_size(symbol, capped_qty) if capped_qty > 0 else 1
                 new_size = max(1, min(size, downscaled_contracts))
 
                 if new_size < size:

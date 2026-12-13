@@ -1,0 +1,47 @@
+{
+  "comment": "Institutional Strategy & Risk Configuration for Commodities (Gold & Silver)",
+  "pairs": {
+    "XAUTUSDT": {
+      "name": "Tether Gold",
+      "asset_type": "COMMODITY_GOLD",
+      "timeframe": "1h",
+      "daily_trend_ema": 50,
+      "risk_per_trade_usd": 20.0,
+      "sl_atr_multiplier": 1.5,
+      "tp1_rr": 2.5,
+      "tp2_rr": 4.0,
+      "max_trades_per_day": 1,
+      "spread_limit_pct": 0.12,
+      "session_window_ist": "13:00-23:30",
+      "news_buffer_minutes": 30
+    },
+    "PAXGUSDT": {
+      "name": "Pax Gold",
+      "asset_type": "COMMODITY_GOLD",
+      "timeframe": "1h",
+      "daily_trend_ema": 50,
+      "risk_per_trade_usd": 20.0,
+      "sl_atr_multiplier": 1.5,
+      "tp1_rr": 2.5,
+      "tp2_rr": 4.0,
+      "max_trades_per_day": 1,
+      "spread_limit_pct": 0.12,
+      "session_window_ist": "13:00-23:30",
+      "news_buffer_minutes": 30
+    },
+    "XAGUSDT": {
+      "name": "Silver (Tether/USD)",
+      "asset_type": "COMMODITY_SILVER",
+      "timeframe": "1h",
+      "daily_trend_ema": 50,
+      "risk_per_trade_usd": 10.0,
+      "sl_atr_multiplier": 2.0,
+      "tp1_rr": 3.0,
+      "tp2_rr": 4.5,
+      "max_trades_per_day": 1,
+      "spread_limit_pct": 0.15,
+      "session_window_ist": "13:00-23:30",
+      "news_buffer_minutes": 30
+    }
+  }
+}

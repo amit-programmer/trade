@@ -81,7 +81,15 @@ def run_monte_carlo_simulation(
     remained_open = 0
     is_long = direction.upper() in ("BUY", "LONG")
 
-    # 3. Monte Carlo Loop
+    # 3. Monte Carlo Loop with Real Trading Friction (Taker fees + Slippage)
+    fee_slippage_drag = 0.0008  # 0.08% round-trip friction (~$0.35 on standard risk)
+    if is_long:
+        eff_tp = take_profit * (1.0 + fee_slippage_drag)
+        eff_sl = stop_loss * (1.0 - fee_slippage_drag)
+    else:
+        eff_tp = take_profit * (1.0 - fee_slippage_drag)
+        eff_sl = stop_loss * (1.0 + fee_slippage_drag)
+
     for _ in range(simulations):
         current_price = entry_price
         resolved = False
@@ -93,11 +101,11 @@ def run_monte_carlo_simulation(
                 sim_high = current_price + h_diff
                 sim_low = current_price - l_diff
 
-                if sim_low <= stop_loss:
+                if sim_low <= eff_sl:
                     hits_stop += 1
                     resolved = True
                     break
-                elif sim_high >= take_profit:
+                elif sim_high >= eff_tp:
                     hits_target += 1
                     resolved = True
                     break
@@ -105,11 +113,11 @@ def run_monte_carlo_simulation(
                 sim_high = current_price + h_diff
                 sim_low = current_price - l_diff
 
-                if sim_high >= stop_loss:
+                if sim_high >= eff_sl:
                     hits_stop += 1
                     resolved = True
                     break
-                elif sim_low <= take_profit:
+                elif sim_low <= eff_tp:
                     hits_target += 1
                     resolved = True
                     break
@@ -123,14 +131,27 @@ def run_monte_carlo_simulation(
     stop_pct = round((hits_stop / simulations) * 100, 2)
     open_pct = round((remained_open / simulations) * 100, 2)
 
-    if target_pct >= 55.0:
-        verdict = "STRONG PASS"
-    elif target_pct >= 48.0:
-        verdict = "PASS"
-    elif target_pct >= 40.0:
-        verdict = "NEUTRAL"
+    # 4. Calibrated Verdict Thresholds (Calibrated with Balanced Safety Margin)
+    # Long requires 60%+ to overcome fees, slippage, and macro downtrends
+    # Short requires 55%+ for strong pass
+    if is_long:
+        if target_pct >= 60.0:
+            verdict = "STRONG PASS"
+        elif target_pct >= 55.0:
+            verdict = "PASS"
+        elif target_pct >= 48.0:
+            verdict = "NEUTRAL"
+        else:
+            verdict = "WEAK / HIGH RISK"
     else:
-        verdict = "WEAK / HIGH RISK"
+        if target_pct >= 55.0:
+            verdict = "STRONG PASS"
+        elif target_pct >= 48.0:
+            verdict = "PASS"
+        elif target_pct >= 42.0:
+            verdict = "NEUTRAL"
+        else:
+            verdict = "WEAK / HIGH RISK"
 
     edge = "POSITIVE" if target_pct > stop_pct else ("NEGATIVE" if target_pct < stop_pct else "NEUTRAL")
 

@@ -36,32 +36,39 @@ def generate_exit_plan(
     if risk_r <= 0:
         risk_r = entry * 0.01  # safe fallback 1%
 
-    # 1. TP1 = 1.5R
-    # 2. TP2 = 2.5R (or given target if higher)
-    # 3. TP3 = 3.5R (Runner)
+    # 1. TP1 = 2.0R for BOTH Long and Short (Quality over frequency, covers round-trip fees)
+    # 2. TP2 = 3.0R for BOTH Long and Short
+    # 3. TP3 = 4.0R (Runner in strong trend)
+    tp1_r = 2.0
+    tp2_r = 3.0
+    tp3_r = 4.0
+
     if is_long:
-        tp1 = entry + 1.5 * risk_r
-        tp2_ref = entry + 2.5 * risk_r
+        tp1 = entry + tp1_r * risk_r
+        tp2_ref = entry + tp2_r * risk_r
         tp2 = max(target, tp2_ref) if target > entry else tp2_ref
-        tp3 = entry + 3.5 * risk_r
+        tp3 = entry + tp3_r * risk_r
     else:
-        tp1 = entry - 1.5 * risk_r
-        tp2_ref = entry - 2.5 * risk_r
+        tp1 = entry - tp1_r * risk_r
+        tp2_ref = entry - tp2_r * risk_r
         tp2 = min(target, tp2_ref) if (target > 0 and target < entry) else tp2_ref
-        tp3 = entry - 3.5 * risk_r
+        tp3 = entry - tp3_r * risk_r
 
     be_price = calculate_fee_adjusted_breakeven(entry, direction)
+    rr_ratio = round(abs(tp1 - entry) / risk_r, 2)
+    is_valid_rr = rr_ratio >= 2.0
 
     return {
         "entry": entry,
         "stop_loss": stop_loss,
         "breakeven_trigger": "TP1_HIT",
         "breakeven_price": be_price,
+        "is_valid_rr": is_valid_rr,
         "tp1": {
             "price": round(tp1, 6),
             "allocation_pct": 50,
-            "target_r": 1.5,
-            "action": "Close 50% & Move Stop to Breakeven",
+            "target_r": tp1_r,
+            "action": f"Close 50% ({tp1_r}R) & Move Stop to Breakeven",
         },
         "tp2": {
             "price": round(tp2, 6),
@@ -78,6 +85,18 @@ def generate_exit_plan(
         "stale_timeout_hours": 4.0,
         "stale_min_r": 0.5,
     }
+
+
+def validate_min_rr(entry: float, stop_loss: float, target: float, min_rr: float = 2.0) -> bool:
+    """
+    Validates if setup offers at least min_rr (default 2.0R).
+    Rejects setups with tight/sub-par targets where fees dominate.
+    """
+    risk = abs(float(entry) - float(stop_loss))
+    if risk <= 0:
+        return False
+    reward = abs(float(target) - float(entry))
+    return (reward / risk) >= min_rr
 
 
 def check_trade_stage(
@@ -145,8 +164,8 @@ def check_trade_stage(
                 "event": "TP1_HIT",
                 "exit_price": current_price,
                 "new_stop_loss": be_price,
-                "realized_r": 1.5,
-                "description": f"TP1 Hit (50% booked) - Stop Loss moved to Fee-Adjusted Breakeven (${be_price:,.4f})",
+                "realized_r": 2.0,
+                "description": f"TP1 Hit (50% booked @ 2.0R) - Stop Loss moved to Fee-Adjusted Breakeven (${be_price:,.4f})",
             }
 
     # 5. Stale Trade Rule (4-hour chop without reaching 0.5R)

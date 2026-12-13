@@ -21,7 +21,30 @@
                         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
                         mono: ['JetBrains Mono', 'SF Mono', 'Fira Code', 'monospace'],
                     },
+                    borderRadius: {
+                        lg: 'var(--radius)',
+                        md: 'calc(var(--radius) - 2px)',
+                        sm: 'calc(var(--radius) - 4px)',
+                    },
                     colors: {
+                        background: 'var(--background)',
+                        foreground: 'var(--foreground)',
+                        card: { DEFAULT: 'var(--card)', foreground: 'var(--card-foreground)' },
+                        popover: { DEFAULT: 'var(--popover)', foreground: 'var(--popover-foreground)' },
+                        primary: { DEFAULT: 'var(--primary)', foreground: 'var(--primary-foreground)' },
+                        secondary: { DEFAULT: 'var(--secondary)', foreground: 'var(--secondary-foreground)' },
+                        muted: { DEFAULT: 'var(--muted)', foreground: 'var(--muted-foreground)' },
+                        accent: { DEFAULT: 'var(--accent)', foreground: 'var(--accent-foreground)' },
+                        destructive: { DEFAULT: 'var(--destructive)', foreground: 'var(--destructive-foreground)' },
+                        border: 'var(--border)',
+                        input: 'var(--input)',
+                        ring: 'var(--ring)',
+                        surface: {
+                            app: 'var(--surface-app)',
+                            1: 'var(--surface-1)',
+                            2: 'var(--surface-2)',
+                            3: 'var(--surface-3)',
+                        },
                         brand: {
                             50: '#eff6ff',
                             100: '#dbeafe',
@@ -51,13 +74,73 @@
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
     <style>
-        /* Smooth color transitions for theme toggling */
+        /* =====================================================================
+           SHADCN/UI + STAGEWISE (stage-ui OKLCH) DESIGN TOKENS
+           ===================================================================== */
+        :root {
+            --radius: 0.625rem;
+            --surface-app: oklch(0.975 0.004 265);
+            --background: oklch(0.985 0.003 265);
+            --foreground: oklch(0.16 0.015 265);
+            --card: oklch(1 0 0);
+            --card-foreground: oklch(0.16 0.015 265);
+            --surface-1: oklch(0.99 0.002 265);
+            --surface-2: oklch(0.96 0.005 265);
+            --surface-3: oklch(0.93 0.008 265);
+            --popover: oklch(1 0 0);
+            --popover-foreground: oklch(0.16 0.015 265);
+            --primary: oklch(0.546 0.215 262.88);
+            --primary-foreground: oklch(0.985 0 0);
+            --secondary: oklch(0.955 0.006 265);
+            --secondary-foreground: oklch(0.22 0.015 265);
+            --muted: oklch(0.95 0.006 265);
+            --muted-foreground: oklch(0.50 0.015 265);
+            --accent: oklch(0.945 0.01 265);
+            --accent-foreground: oklch(0.20 0.015 265);
+            --destructive: oklch(0.58 0.22 20);
+            --destructive-foreground: oklch(0.985 0 0);
+            --border: oklch(0.89 0.008 265);
+            --input: oklch(0.89 0.008 265);
+            --ring: oklch(0.546 0.215 262.88);
+            --magic-spotlight: rgba(59, 130, 246, 0.10);
+        }
+
+        .dark {
+            --surface-app: oklch(0.13 0.016 265);
+            --background: oklch(0.145 0.018 265);
+            --foreground: oklch(0.96 0.006 265);
+            --card: oklch(0.175 0.020 265);
+            --card-foreground: oklch(0.96 0.006 265);
+            --surface-1: oklch(0.18 0.020 265);
+            --surface-2: oklch(0.215 0.022 265);
+            --surface-3: oklch(0.255 0.024 265);
+            --popover: oklch(0.175 0.020 265);
+            --popover-foreground: oklch(0.96 0.006 265);
+            --primary: oklch(0.623 0.214 259.81);
+            --primary-foreground: oklch(0.985 0 0);
+            --secondary: oklch(0.225 0.022 265);
+            --secondary-foreground: oklch(0.94 0.008 265);
+            --muted: oklch(0.215 0.020 265);
+            --muted-foreground: oklch(0.66 0.018 265);
+            --accent: oklch(0.24 0.024 265);
+            --accent-foreground: oklch(0.96 0.006 265);
+            --destructive: oklch(0.60 0.22 20);
+            --destructive-foreground: oklch(0.985 0 0);
+            --border: oklch(0.27 0.022 265);
+            --input: oklch(0.27 0.022 265);
+            --ring: oklch(0.623 0.214 259.81);
+            --magic-spotlight: rgba(96, 165, 250, 0.14);
+        }
+
+        /* Smooth color transitions */
         * {
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
         }
 
         body {
             font-family: 'Inter', sans-serif;
+            background-color: var(--surface-app);
+            color: var(--foreground);
             text-rendering: optimizeLegibility;
             -webkit-font-smoothing: antialiased;
         }
@@ -65,6 +148,114 @@
         .mono-num {
             font-family: 'JetBrains Mono', monospace;
             font-variant-numeric: tabular-nums;
+        }
+
+        /* Stagewise Elevation Shadows */
+        .shadow-elevation-1 {
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.06), 0 0 0 1px var(--border);
+        }
+        .dark .shadow-elevation-1 {
+            box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+        }
+
+        /* Magic UI: Subtle Dot Pattern Backdrop */
+        .magic-dot-grid {
+            background-image: radial-gradient(circle, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .dark .magic-dot-grid {
+            background-image: radial-gradient(circle, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Magic UI: Pointer Spotlight Card */
+        .magic-card {
+            position: relative;
+            overflow: hidden;
+        }
+        .magic-card::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+            background: radial-gradient(
+                260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+                var(--magic-spotlight),
+                transparent 70%
+            );
+        }
+        .magic-card:hover::before {
+            opacity: 1;
+        }
+
+        /* Magic UI: Shimmer Button Sweep */
+        .magic-shimmer-btn {
+            position: relative;
+            overflow: hidden;
+        }
+        .magic-shimmer-btn::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 55%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.20), transparent);
+            transform: skewX(-20deg);
+            animation: magic-shimmer 4.5s infinite;
+            pointer-events: none;
+        }
+        @keyframes magic-shimmer {
+            0%, 60% { left: -100%; }
+            100% { left: 160%; }
+        }
+
+        /* Magic UI: Animated Border Beam Accent */
+        .magic-border-beam {
+            position: relative;
+        }
+        .magic-border-beam::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            padding: 1px;
+            background: linear-gradient(90deg, transparent 20%, rgba(59, 130, 246, 0.45) 50%, rgba(16, 185, 129, 0.35) 65%, transparent 85%);
+            background-size: 220% 100%;
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            animation: border-beam-slide 6s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes border-beam-slide {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* Magic UI: Marquee Strip */
+        .magic-marquee-track {
+            display: flex;
+            width: max-content;
+            animation: magic-marquee 38s linear infinite;
+        }
+        .magic-marquee-wrap:hover .magic-marquee-track {
+            animation-play-state: paused;
+        }
+        @keyframes magic-marquee {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+
+        /* Magic UI: Blur Fade Entrance */
+        @keyframes magic-blur-fade {
+            from { opacity: 0; filter: blur(4px); transform: translateY(4px); }
+            to { opacity: 1; filter: blur(0); transform: translateY(0); }
+        }
+        .magic-blur-fade {
+            animation: magic-blur-fade 0.35s ease-out both;
         }
 
         /* Clean, refined custom scrollbars */
@@ -76,11 +267,11 @@
             background: transparent;
         }
         .dark ::-webkit-scrollbar-thumb {
-            background: #1e293b;
+            background: oklch(0.28 0.02 265);
             border-radius: 4px;
         }
         .dark ::-webkit-scrollbar-thumb:hover {
-            background: #334155;
+            background: oklch(0.36 0.02 265);
         }
         ::-webkit-scrollbar-thumb {
             background: #cbd5e1;
@@ -100,26 +291,26 @@
 
         /* Active Ticker Card Highlight */
         .dark .ticker-card-active {
-            border-color: #3b82f6 !important;
-            background: rgba(59, 130, 246, 0.08) !important;
-            box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35);
+            border-color: var(--primary) !important;
+            background: oklch(0.22 0.04 260 / 0.55) !important;
+            box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.38), 0 6px 20px -6px rgba(59, 130, 246, 0.25);
         }
         .ticker-card-active {
-            border-color: #2563eb !important;
+            border-color: var(--primary) !important;
             background: #eff6ff !important;
             box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.35);
         }
 
         /* Active Tab Highlight */
         .dock-tab-active {
-            color: #3b82f6 !important;
-            border-bottom: 2px solid #3b82f6 !important;
-            background: rgba(59, 130, 246, 0.06);
+            color: #2563eb !important;
+            border-bottom: 2px solid #2563eb !important;
+            background: rgba(59, 130, 246, 0.07);
         }
         .dark .dock-tab-active {
             color: #60a5fa !important;
-            border-bottom: 2px solid #3b82f6 !important;
-            background: rgba(59, 130, 246, 0.1);
+            border-bottom: 2px solid #60a5fa !important;
+            background: rgba(96, 165, 250, 0.12);
         }
 
         /* Subtle Price Flash Micro-animations */
@@ -135,28 +326,28 @@
         .flash-down { animation: flash-red 0.7s ease-out; }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 dark:bg-[#0a0e17] dark:text-slate-100 min-h-screen selection:bg-blue-500 selection:text-white">
+<body class="bg-surface-app text-foreground min-h-screen selection:bg-primary selection:text-primary-foreground">
 
     <!-- Toast Notification Container -->
-    <div id="toast-container" class="fixed top-16 right-4 sm:right-6 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+    <div id="toast-container" class="fixed top-16 right-4 sm:right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-    <!-- Header Navigation & Master Telemetry Bar -->
-    <header class="sticky top-0 z-40 bg-white/90 dark:bg-[#0f1422]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 px-4 py-2.5">
+    <!-- Header Navigation & Master Telemetry Bar (shadcn + stage-ui) -->
+    <header class="sticky top-0 z-40 bg-card/85 backdrop-blur-xl border-b border-border px-4 py-2.5 shadow-sm">
         <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
             
             <!-- Left: Platform Brand & Telemetry Status -->
-            <div class="flex items-center space-x-3">
-                <div class="h-9 w-9 rounded-lg bg-blue-600 dark:bg-blue-600/20 text-white dark:text-blue-400 border border-blue-500/30 flex items-center justify-center shadow-sm">
+            <div class="flex items-center gap-3">
+                <div class="size-9 rounded-lg bg-primary/15 text-primary border border-primary/30 flex items-center justify-center shadow-sm">
                     <i data-lucide="activity" class="w-5 h-5"></i>
                 </div>
-                <div>
-                    <div class="flex items-center space-x-2">
-                        <span class="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">QUANTUM SMC</span>
-                        <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">PRO v2.0</span>
-                        <span id="ws-badge" class="px-2 py-0.5 text-[10px] font-mono rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">CONNECTING...</span>
-                        <span id="latency-badge" class="hidden sm:inline-flex px-2 py-0.5 text-[10px] font-mono rounded bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">12ms</span>
+                <div class="flex flex-col gap-0.5">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm sm:text-base font-bold tracking-tight text-foreground">QUANTUM SMC</span>
+                        <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/25">PRO v2.0</span>
+                        <span id="ws-badge" class="px-2 py-0.5 text-[10px] font-mono rounded-md bg-surface-2 text-muted-foreground border border-border">CONNECTING...</span>
+                        <span id="latency-badge" class="hidden sm:inline-flex px-2 py-0.5 text-[10px] font-mono rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">12ms</span>
                     </div>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Institutional Order Book & Multi-Broker Autonomous Execution Platform</p>
+                    <p class="text-[11px] text-muted-foreground hidden sm:block">Institutional Order Book &amp; Multi-Broker Autonomous Execution Platform</p>
                 </div>
             </div>
 
@@ -164,8 +355,8 @@
             <div class="flex items-center flex-wrap gap-2">
 
                 <!-- Mode Switcher (Human vs Autonomous) -->
-                <div class="flex items-center bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
-                    <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2 hidden md:inline">Mode:</span>
+                <div class="flex items-center bg-surface-2 border border-border rounded-lg p-0.5">
+                    <span class="text-[11px] font-medium text-muted-foreground px-2 hidden md:inline">Mode:</span>
                     <button id="mode-btn" onclick="toggleMode()" class="px-2.5 py-1 rounded-md text-xs font-semibold font-mono tracking-wide transition flex items-center space-x-1.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20">
                         <i id="mode-icon-svg" data-lucide="user-check" class="w-3.5 h-3.5"></i>
                         <span id="mode-icon" class="hidden">👤</span>
@@ -179,25 +370,26 @@
                     <span id="scan-btn-label">SCANNING</span>
                 </button>
 
-                <!-- Emergency Flatten All Button -->
-                <button onclick="emergencyFlatten()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono tracking-wide transition bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/20 flex items-center space-x-1" title="Shortcut: Press 'F' key to flatten all positions">
+                <!-- Emergency Kill Switch Button -->
+                <button onclick="emergencyFlatten()" class="magic-shimmer-btn px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono tracking-wide transition bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center gap-1.5" title="Shortcut: Press 'F' key to activate Kill Switch">
+                    <span class="size-2 rounded-full bg-white animate-ping"></span>
                     <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                    <span>[F] FLATTEN ALL</span>
+                    <span>[F] KILL SWITCH</span>
                 </button>
 
                 <!-- Google Sheets Link -->
-                <a id="sheet-link-btn" href="#" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center space-x-1">
+                <a id="sheet-link-btn" href="#" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-surface-2 text-foreground border border-border hover:bg-accent flex items-center gap-1.5">
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
                     <span class="hidden sm:inline">SHEETS</span>
                 </a>
 
                 <!-- Hotkeys Guide Modal Toggle -->
-                <button onclick="toggleHotkeysHelp()" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition" title="Keyboard Shortcuts Guide">
+                <button onclick="toggleHotkeysHelp()" class="p-1.5 rounded-lg bg-surface-2 border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition" title="Keyboard Shortcuts Guide">
                     <i data-lucide="keyboard" class="w-4 h-4"></i>
                 </button>
 
                 <!-- Modern Dark / Light Mode Toggle Button -->
-                <button id="theme-toggle-btn" onclick="toggleTheme()" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition" title="Toggle Light / Dark Mode">
+                <button id="theme-toggle-btn" onclick="toggleTheme()" class="p-1.5 rounded-lg bg-surface-2 border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition" title="Toggle Light / Dark Mode">
                     <i id="theme-icon-dark" data-lucide="moon" class="w-4 h-4 hidden dark:inline"></i>
                     <i id="theme-icon-light" data-lucide="sun" class="w-4 h-4 inline dark:hidden"></i>
                 </button>
@@ -205,202 +397,270 @@
         </div>
     </header>
 
-    <main class="max-w-[1920px] mx-auto px-3 sm:px-4 py-3 space-y-3">
+    <!-- Magic UI: Institutional Strategy & Telemetry Marquee Strip -->
+    <div class="magic-marquee-wrap border-b border-border bg-surface-1/80 overflow-hidden py-1.5">
+        <div class="magic-marquee-track gap-6 text-[11px] font-mono text-muted-foreground px-4">
+            <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-emerald-500"></span> <strong class="text-foreground">UNIVERSAL TREND:</strong> Daily 50-EMA + 4h 50-EMA Consensus</span>
+            <span class="text-border">|</span>
+            <span><strong class="text-emerald-500">ETHUSDT 1h</strong> (L+S · Max 2/d)</span>
+            <span><strong class="text-emerald-500">BTCUSDT 1h</strong> (L+S · Max 2/d)</span>
+            <span><strong class="text-blue-400">SOLUSDT 15m</strong> (L+S · Max 1/d)</span>
+            <span><strong class="text-amber-400">XRPUSDT 1h</strong> (Short-Only · Max 2/d)</span>
+            <span><strong class="text-amber-400">DOGEUSDT 1h</strong> (Short-Only · Max 2/d)</span>
+            <span><strong class="text-yellow-500">XAUTUSDT / PAXGUSDT 1h</strong> (Gold · London/NY + DXY)</span>
+            <span><strong class="text-slate-400">XAGUSDT 1h</strong> (Silver Watchlist)</span>
+            <span class="text-border">|</span>
+            <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-blue-500"></span> <strong class="text-foreground">RISK SHIELDS:</strong> $50 Daily Stop · $150 Weekly Stop · 3-Loss Anti-Tilt</span>
+            <span class="text-border">|</span>
+            <!-- Duplicate track for seamless infinite marquee -->
+            <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-emerald-500"></span> <strong class="text-foreground">UNIVERSAL TREND:</strong> Daily 50-EMA + 4h 50-EMA Consensus</span>
+            <span class="text-border">|</span>
+            <span><strong class="text-emerald-500">ETHUSDT 1h</strong> (L+S · Max 2/d)</span>
+            <span><strong class="text-emerald-500">BTCUSDT 1h</strong> (L+S · Max 2/d)</span>
+            <span><strong class="text-blue-400">SOLUSDT 15m</strong> (L+S · Max 1/d)</span>
+            <span><strong class="text-amber-400">XRPUSDT 1h</strong> (Short-Only · Max 2/d)</span>
+            <span><strong class="text-amber-400">DOGEUSDT 1h</strong> (Short-Only · Max 2/d)</span>
+            <span><strong class="text-yellow-500">XAUTUSDT / PAXGUSDT 1h</strong> (Gold · London/NY + DXY)</span>
+            <span><strong class="text-slate-400">XAGUSDT 1h</strong> (Silver Watchlist)</span>
+            <span class="text-border">|</span>
+            <span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full bg-blue-500"></span> <strong class="text-foreground">RISK SHIELDS:</strong> $50 Daily Stop · $150 Weekly Stop · 3-Loss Anti-Tilt</span>
+        </div>
+    </div>
 
-        <!-- 1. Top Market Watch / Ticker Carousel Bar (6 Pairs: BTC, ETH, SOL, XRP, DOGE, XAUT Gold) -->
-        <section class="bg-white dark:bg-[#0f1422] rounded-xl p-3 border border-slate-200 dark:border-slate-800/80 shadow-sm">
+    <main class="max-w-[1920px] mx-auto px-3 sm:px-4 py-3 flex flex-col gap-3 magic-dot-grid">
+
+        <!-- 1. Top Market Watch / Ticker Carousel Bar (Magic Card + shadcn Card) -->
+        <section class="bg-card/95 backdrop-blur-sm rounded-xl p-3 border border-border shadow-elevation-1 magic-blur-fade">
             <div class="flex items-center justify-between mb-2.5 px-0.5">
-                <div class="flex items-center space-x-2">
-                    <span class="text-xs font-semibold tracking-wider uppercase text-slate-500 dark:text-slate-400 flex items-center space-x-1.5">
-                        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-                        <span>MARKET WATCH (HOTKEYS [1]-[6])</span>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold tracking-wider uppercase text-muted-foreground flex items-center gap-1.5">
+                        <span class="size-2 rounded-full bg-primary"></span>
+                        <span>MARKET WATCH (HOTKEYS [1]-[8])</span>
                     </span>
-                    <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">// 1-CLICK PAIR SWITCH</span>
+                    <span class="text-[11px] font-mono text-muted-foreground/70 hidden sm:inline">// 1-CLICK PAIR SWITCH</span>
                 </div>
-                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center space-x-2">
-                    <span id="active-symbol-badge" class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-bold border border-blue-200 dark:border-blue-500/20">ACTIVE: BTCUSDT</span>
+                <div class="text-[11px] font-mono text-muted-foreground flex items-center gap-2">
+                    <span id="active-symbol-badge" class="px-2 py-0.5 rounded-md bg-primary/10 text-primary font-bold border border-primary/25">ACTIVE: BTCUSDT</span>
                     <span id="market-last-updated" class="hidden sm:inline">SYNC: 0s</span>
                 </div>
             </div>
 
-            <!-- Ticker Cards Grid (Responsive 2 to 6 columns) -->
-            <div id="ticker-carousel-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <!-- Ticker Cards Grid (Responsive 2 to 8 columns) -->
+            <div id="ticker-carousel-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                 <!-- BTC Card -->
-                <div id="ticker-card-BTCUSDT" onclick="switchActiveSymbol('BTCUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 transition-all ticker-card-active">
+                <div id="ticker-card-BTCUSDT" onclick="switchActiveSymbol('BTCUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-primary/60 transition-all ticker-card-active">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 rounded">[1]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">BTC/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[1]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">BTC/USDT</span>
                         </div>
                         <span id="ticker-chg-BTCUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+2.45%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
-                        <span id="ticker-price-BTCUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-900 dark:text-white">$91,250.00</span>
-                        <span id="ticker-vol-BTCUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $2.58B</span>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-BTCUSDT" class="text-sm font-extrabold font-mono mono-num text-foreground">$91,250.00</span>
+                        <span id="ticker-vol-BTCUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $2.58B</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-BTCUSDT" class="text-slate-700 dark:text-slate-300">$92,400</span></span>
-                        <span>L: <span id="ticker-l-BTCUSDT" class="text-slate-700 dark:text-slate-300">$89,150</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-BTCUSDT" class="text-foreground/80">$92,400</span></span>
+                        <span>L: <span id="ticker-l-BTCUSDT" class="text-foreground/80">$89,150</span></span>
                     </div>
                 </div>
 
                 <!-- ETH Card -->
-                <div id="ticker-card-ETHUSDT" onclick="switchActiveSymbol('ETHUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 transition-all">
+                <div id="ticker-card-ETHUSDT" onclick="switchActiveSymbol('ETHUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-primary/60 transition-all">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 rounded">[2]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">ETH/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[2]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">ETH/USDT</span>
                         </div>
                         <span id="ticker-chg-ETHUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+3.12%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
-                        <span id="ticker-price-ETHUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-900 dark:text-white">$3,140.50</span>
-                        <span id="ticker-vol-ETHUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $568M</span>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-ETHUSDT" class="text-sm font-extrabold font-mono mono-num text-foreground">$3,140.50</span>
+                        <span id="ticker-vol-ETHUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $568M</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-ETHUSDT" class="text-slate-700 dark:text-slate-300">$3,195</span></span>
-                        <span>L: <span id="ticker-l-ETHUSDT" class="text-slate-700 dark:text-slate-300">$3,020</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-ETHUSDT" class="text-foreground/80">$3,195</span></span>
+                        <span>L: <span id="ticker-l-ETHUSDT" class="text-foreground/80">$3,020</span></span>
                     </div>
                 </div>
 
                 <!-- SOL Card -->
-                <div id="ticker-card-SOLUSDT" onclick="switchActiveSymbol('SOLUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 transition-all">
+                <div id="ticker-card-SOLUSDT" onclick="switchActiveSymbol('SOLUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-primary/60 transition-all">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 rounded">[3]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">SOL/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[3]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">SOL/USDT</span>
                         </div>
                         <span id="ticker-chg-SOLUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+5.80%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
-                        <span id="ticker-price-SOLUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-900 dark:text-white">$218.40</span>
-                        <span id="ticker-vol-SOLUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $96.5M</span>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-SOLUSDT" class="text-sm font-extrabold font-mono mono-num text-foreground">$218.40</span>
+                        <span id="ticker-vol-SOLUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $96.5M</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-SOLUSDT" class="text-slate-700 dark:text-slate-300">$224.5</span></span>
-                        <span>L: <span id="ticker-l-SOLUSDT" class="text-slate-700 dark:text-slate-300">$204.0</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-SOLUSDT" class="text-foreground/80">$224.5</span></span>
+                        <span>L: <span id="ticker-l-SOLUSDT" class="text-foreground/80">$204.0</span></span>
                     </div>
                 </div>
 
                 <!-- XRP Card -->
-                <div id="ticker-card-XRPUSDT" onclick="switchActiveSymbol('XRPUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 transition-all">
+                <div id="ticker-card-XRPUSDT" onclick="switchActiveSymbol('XRPUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-primary/60 transition-all">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 rounded">[4]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">XRP/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[4]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">XRP/USDT</span>
                         </div>
                         <span id="ticker-chg-XRPUSDT" class="text-xs font-bold font-mono mono-num text-rose-600 dark:text-rose-400">-1.25%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
-                        <span id="ticker-price-XRPUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-900 dark:text-white">$1.1450</span>
-                        <span id="ticker-vol-XRPUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $97.8M</span>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-XRPUSDT" class="text-sm font-extrabold font-mono mono-num text-foreground">$1.1450</span>
+                        <span id="ticker-vol-XRPUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $97.8M</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-XRPUSDT" class="text-slate-700 dark:text-slate-300">$1.210</span></span>
-                        <span>L: <span id="ticker-l-XRPUSDT" class="text-slate-700 dark:text-slate-300">$1.095</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-XRPUSDT" class="text-foreground/80">$1.210</span></span>
+                        <span>L: <span id="ticker-l-XRPUSDT" class="text-foreground/80">$1.095</span></span>
                     </div>
                 </div>
 
                 <!-- DOGE Card -->
-                <div id="ticker-card-DOGEUSDT" onclick="switchActiveSymbol('DOGEUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 transition-all">
+                <div id="ticker-card-DOGEUSDT" onclick="switchActiveSymbol('DOGEUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-primary/60 transition-all">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1 rounded">[5]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">DOGE/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[5]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">DOGE/USDT</span>
                         </div>
                         <span id="ticker-chg-DOGEUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+8.40%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
-                        <span id="ticker-price-DOGEUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-900 dark:text-white">$0.3845</span>
-                        <span id="ticker-vol-DOGEUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $158M</span>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-DOGEUSDT" class="text-sm font-extrabold font-mono mono-num text-foreground">$0.3845</span>
+                        <span id="ticker-vol-DOGEUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $158M</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-DOGEUSDT" class="text-slate-700 dark:text-slate-300">$0.412</span></span>
-                        <span>L: <span id="ticker-l-DOGEUSDT" class="text-slate-700 dark:text-slate-300">$0.352</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-DOGEUSDT" class="text-foreground/80">$0.412</span></span>
+                        <span>L: <span id="ticker-l-DOGEUSDT" class="text-foreground/80">$0.352</span></span>
                     </div>
                 </div>
 
                 <!-- XAUT Card (Tether Gold) -->
-                <div id="ticker-card-XAUTUSDT" onclick="switchActiveSymbol('XAUTUSDT')" class="cursor-pointer bg-slate-50 dark:bg-[#131929] p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-500 transition-all">
+                <div id="ticker-card-XAUTUSDT" onclick="switchActiveSymbol('XAUTUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-amber-500/70 transition-all">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center space-x-1">
-                            <span class="text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-1 rounded">[6]</span>
-                            <span class="font-bold text-xs font-mono text-slate-900 dark:text-white">XAUT/USDT</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">[6]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">XAUT/USDT</span>
                         </div>
                         <span id="ticker-chg-XAUTUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+0.45%</span>
                     </div>
-                    <div class="mt-1 flex items-baseline justify-between">
+                    <div class="mt-1.5 flex items-baseline justify-between">
                         <span id="ticker-price-XAUTUSDT" class="text-sm font-extrabold font-mono mono-num text-amber-600 dark:text-amber-400">$2,648.50</span>
-                        <span id="ticker-vol-XAUTUSDT" class="text-[10px] font-mono mono-num text-slate-500">Vol $48.9M</span>
+                        <span id="ticker-vol-XAUTUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $48.9M</span>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">
-                        <span>H: <span id="ticker-h-XAUTUSDT" class="text-slate-700 dark:text-slate-300">$2,665</span></span>
-                        <span>L: <span id="ticker-l-XAUTUSDT" class="text-slate-700 dark:text-slate-300">$2,635</span></span>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-XAUTUSDT" class="text-foreground/80">$2,665</span></span>
+                        <span>L: <span id="ticker-l-XAUTUSDT" class="text-foreground/80">$2,635</span></span>
+                    </div>
+                </div>
+
+                <!-- PAXG Card (PAX Gold) -->
+                <div id="ticker-card-PAXGUSDT" onclick="switchActiveSymbol('PAXGUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-amber-500/70 transition-all">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">[7]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">PAXG/USDT</span>
+                        </div>
+                        <span id="ticker-chg-PAXGUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+0.52%</span>
+                    </div>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-PAXGUSDT" class="text-sm font-extrabold font-mono mono-num text-amber-600 dark:text-amber-400">$2,652.00</span>
+                        <span id="ticker-vol-PAXGUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $37.6M</span>
+                    </div>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-PAXGUSDT" class="text-foreground/80">$2,668</span></span>
+                        <span>L: <span id="ticker-l-PAXGUSDT" class="text-foreground/80">$2,636</span></span>
+                    </div>
+                </div>
+
+                <!-- XAG Card (Silver) -->
+                <div id="ticker-card-XAGUSDT" onclick="switchActiveSymbol('XAGUSDT')" class="magic-card cursor-pointer bg-surface-1 p-2.5 rounded-lg border border-border hover:border-slate-400/70 transition-all">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-mono font-bold bg-surface-2 text-muted-foreground px-1.5 py-0.5 rounded border border-border">[8]</span>
+                            <span class="font-bold text-xs font-mono text-foreground">XAG/USDT</span>
+                        </div>
+                        <span id="ticker-chg-XAGUSDT" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+0.85%</span>
+                    </div>
+                    <div class="mt-1.5 flex items-baseline justify-between">
+                        <span id="ticker-price-XAGUSDT" class="text-sm font-extrabold font-mono mono-num text-slate-300 dark:text-slate-200">$30.85</span>
+                        <span id="ticker-vol-XAGUSDT" class="text-[10px] font-mono mono-num text-muted-foreground">Vol $28.4M</span>
+                    </div>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono mono-num text-muted-foreground">
+                        <span>H: <span id="ticker-h-XAGUSDT" class="text-foreground/80">$31.40</span></span>
+                        <span>L: <span id="ticker-l-XAGUSDT" class="text-foreground/80">$30.25</span></span>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- 2. Micro-Agents Autonomous Pipeline (6-Grid Status Panel) -->
-        <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
+        <!-- 2. Stagewise Micro-Agents Autonomous Pipeline (6-Grid Status Panel) -->
+        <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 magic-blur-fade">
             <!-- Agent 1: Scanner -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">01. SCANNER</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">01. SCANNER</span>
                     <span id="agent-scanner-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">ACTIVE</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-scanner-detail">6 Pairs | 15m/5m/1h</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Binance 24/7 SMC Stream</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-scanner-detail">6 Pairs | 15m/5m/1h</div>
+                <div class="text-[10px] text-muted-foreground truncate">Binance 24/7 SMC Stream</div>
             </div>
 
             <!-- Agent 2: Filter -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">02. FILTER</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">02. FILTER</span>
                     <span id="agent-filter-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">CLEAR</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-filter-detail">F&G: Neutral | Macro OK</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Macro Shield & Sentiment</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-filter-detail">F&amp;G: Neutral | Macro OK</div>
+                <div class="text-[10px] text-muted-foreground truncate">Macro Shield &amp; Sentiment</div>
             </div>
 
             <!-- Agent 3: Sizer -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">03. SIZER</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">03. SIZER</span>
                     <span id="agent-sizer-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">ARMED</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-sizer-detail">$20 1R | Daily $50 Cap</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Volatility ATR Risk Guard</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-sizer-detail">$20 1R | Daily $50 Cap</div>
+                <div class="text-[10px] text-muted-foreground truncate">Volatility ATR Risk Guard</div>
             </div>
 
             <!-- Agent 4: Executor -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">04. EXECUTOR</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">04. EXECUTOR</span>
                     <span id="agent-executor-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">HUMAN</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-executor-detail">Delta / Paper Engine</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Direct Market Execution</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-executor-detail">Delta / Paper Engine</div>
+                <div class="text-[10px] text-muted-foreground truncate">Direct Market Execution</div>
             </div>
 
             <!-- Agent 5: Logger -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">05. LOGGER</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">05. LOGGER</span>
                     <span id="agent-logger-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">SYNCED</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-logger-detail">Telegram + 4-Tab Sheet</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Audit Ledger & Rotation</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-logger-detail">Telegram + 4-Tab Sheet</div>
+                <div class="text-[10px] text-muted-foreground truncate">Audit Ledger &amp; Rotation</div>
             </div>
 
             <!-- Agent 6: Equity -->
-            <div class="bg-white dark:bg-[#0f1422] p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">06. EQUITY</span>
+            <div class="magic-card bg-card p-3 rounded-xl border border-border shadow-elevation-1 flex flex-col gap-1">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-muted-foreground">06. EQUITY</span>
                     <span id="agent-equity-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20">HEALTHY</span>
                 </div>
-                <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200 truncate" id="agent-equity-detail">WR: --% | PnL: $0.00</div>
-                <div class="text-[10px] text-slate-400 mt-0.5 truncate">Capital Preservation Guard</div>
+                <div class="text-xs font-bold font-mono text-foreground truncate" id="agent-equity-detail">WR: --% | PnL: $0.00</div>
+                <div class="text-[10px] text-muted-foreground truncate">Capital Preservation Guard</div>
             </div>
         </section>
 
@@ -408,18 +668,18 @@
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-3">
 
             <!-- Main Chart Viewport (lg:col-span-8) -->
-            <div class="lg:col-span-8 bg-white dark:bg-[#0f1422] rounded-xl p-3 border border-slate-200 dark:border-slate-800/80 shadow-sm flex flex-col">
+            <div class="lg:col-span-8 bg-card rounded-xl p-3 border border-border shadow-elevation-1 magic-border-beam flex flex-col">
                 
                 <!-- Chart Toolbar Header -->
-                <div class="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-800 mb-2.5 flex-wrap gap-2">
-                    <div class="flex items-center space-x-2">
-                        <i data-lucide="candlestick-chart" class="w-4 h-4 text-blue-500"></i>
-                        <span id="chart-symbol-title" class="font-bold text-sm font-mono text-slate-900 dark:text-white">BINANCE:BTCUSDT</span>
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">SMC PRO</span>
+                <div class="flex items-center justify-between pb-2.5 border-b border-border mb-2.5 flex-wrap gap-2">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="candlestick-chart" class="w-4 h-4 text-primary"></i>
+                        <span id="chart-symbol-title" class="font-bold text-sm font-mono text-foreground">BINANCE:BTCUSDT</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/25">SMC PRO</span>
                     </div>
 
-                    <!-- Timeframe Buttons -->
-                    <div class="flex items-center space-x-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <!-- Timeframe Buttons (shadcn TabsList style) -->
+                    <div class="flex items-center gap-1 bg-surface-2 p-1 rounded-lg border border-border">
                         <button onclick="setTimeframe('1m')" id="tf-1m" class="px-2 py-0.5 text-xs font-mono rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">1m</button>
                         <button onclick="setTimeframe('5m')" id="tf-5m" class="px-2 py-0.5 text-xs font-mono rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">5m</button>
                         <button onclick="setTimeframe('15m')" id="tf-15m" class="px-2 py-0.5 text-xs font-mono rounded bg-blue-600 text-white font-bold transition">15m</button>
@@ -427,8 +687,8 @@
                         <button onclick="setTimeframe('4h')" id="tf-4h" class="px-2 py-0.5 text-xs font-mono rounded text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">4h</button>
                     </div>
 
-                    <div class="flex items-center space-x-2">
-                        <button onclick="reloadChart()" class="text-xs font-mono text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition flex items-center space-x-1">
+                    <div class="flex items-center gap-2">
+                        <button onclick="reloadChart()" class="px-2 py-1 rounded-md text-xs font-mono text-muted-foreground hover:text-foreground hover:bg-surface-2 transition flex items-center gap-1">
                             <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
                             <span>RELOAD</span>
                         </button>
@@ -436,64 +696,64 @@
                 </div>
 
                 <!-- TradingView Chart Container -->
-                <div class="w-full flex-1 min-h-[480px] rounded-lg overflow-hidden bg-slate-100 dark:bg-[#080c14] border border-slate-200 dark:border-slate-800/80 relative">
+                <div class="w-full flex-1 min-h-[480px] rounded-lg overflow-hidden bg-surface-2 border border-border relative">
                     <div id="tradingview_main" class="w-full h-full min-h-[480px]"></div>
                 </div>
             </div>
 
             <!-- Right Sidepanel: L2 Order Book Depth & Fast Order Entry Desk (lg:col-span-4) -->
-            <div class="lg:col-span-4 flex flex-col space-y-3">
+            <div class="lg:col-span-4 flex flex-col gap-3">
 
                 <!-- L2 Order Book Depth DOM Card -->
-                <div class="bg-white dark:bg-[#0f1422] rounded-xl p-3 border border-slate-200 dark:border-slate-800/80 shadow-sm flex flex-col">
-                    <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800 mb-2">
-                        <div class="flex items-center space-x-1.5">
-                            <span class="text-xs font-bold tracking-wider uppercase text-slate-900 dark:text-white">L2 ORDER BOOK</span>
-                            <span id="orderbook-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">BTCUSDT</span>
+                <div class="bg-card rounded-xl p-3 border border-border shadow-elevation-1 flex flex-col">
+                    <div class="flex items-center justify-between pb-2 border-b border-border mb-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold tracking-wider uppercase text-foreground">L2 ORDER BOOK</span>
+                            <span id="orderbook-symbol-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-surface-2 text-muted-foreground border border-border">BTCUSDT</span>
                         </div>
-                        <span id="orderbook-spread-badge" class="text-[10px] font-mono mono-num text-slate-500 dark:text-slate-400">Spread: $1.20 (0.001%)</span>
+                        <span id="orderbook-spread-badge" class="text-[10px] font-mono mono-num text-muted-foreground">Spread: $1.20 (0.001%)</span>
                     </div>
 
                     <!-- Column Header -->
-                    <div class="grid grid-cols-3 text-[10px] font-mono uppercase text-slate-400 dark:text-slate-500 px-1 pb-1">
+                    <div class="grid grid-cols-3 text-[10px] font-mono uppercase text-muted-foreground px-1 pb-1">
                         <span>Price (USDT)</span>
                         <span class="text-right">Size</span>
                         <span class="text-right">Total</span>
                     </div>
 
                     <!-- Asks List (Top rows, Red) -->
-                    <div id="orderbook-asks" class="space-y-0.5 font-mono text-[11px] mono-num overflow-hidden flex flex-col-reverse">
+                    <div id="orderbook-asks" class="flex flex-col-reverse gap-0.5 font-mono text-[11px] mono-num overflow-hidden">
                         <!-- Populated dynamically by JS -->
                     </div>
 
                     <!-- Mid-Market Current Price Banner -->
-                    <div class="py-1 px-2 my-1 bg-slate-50 dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                        <div class="flex items-baseline space-x-2">
+                    <div class="py-1.5 px-2.5 my-1.5 bg-surface-2 rounded-md border border-border flex items-center justify-between">
+                        <div class="flex items-baseline gap-2">
                             <span id="orderbook-mid-price" class="text-sm font-extrabold font-mono mono-num text-emerald-600 dark:text-emerald-400">$91,250.00</span>
                             <span id="orderbook-mid-arrow" class="text-xs text-emerald-600 dark:text-emerald-400 font-bold">↗</span>
                         </div>
-                        <span id="orderbook-mid-sub" class="text-[10px] font-mono text-slate-400">Mark Price</span>
+                        <span id="orderbook-mid-sub" class="text-[10px] font-mono text-muted-foreground">Mark Price</span>
                     </div>
 
                     <!-- Bids List (Bottom rows, Green) -->
-                    <div id="orderbook-bids" class="space-y-0.5 font-mono text-[11px] mono-num overflow-hidden">
+                    <div id="orderbook-bids" class="flex flex-col gap-0.5 font-mono text-[11px] mono-num overflow-hidden">
                         <!-- Populated dynamically by JS -->
                     </div>
                 </div>
 
                 <!-- Fast Order Entry Desk Card -->
-                <div class="bg-white dark:bg-[#0f1422] rounded-xl p-3.5 border border-slate-200 dark:border-slate-800/80 shadow-sm space-y-2.5">
-                    <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                        <div class="flex items-center space-x-1.5">
-                            <i data-lucide="zap" class="w-3.5 h-3.5 text-blue-500"></i>
-                            <span class="text-xs font-bold tracking-wider uppercase text-slate-900 dark:text-white">FAST ORDER ENTRY</span>
-                            <span id="order-entry-symbol" class="text-[11px] font-bold font-mono text-blue-600 dark:text-blue-400">BTCUSDT</span>
+                <div class="bg-card rounded-xl p-3.5 border border-border shadow-elevation-1 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between pb-2 border-b border-border">
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="zap" class="w-3.5 h-3.5 text-primary"></i>
+                            <span class="text-xs font-bold tracking-wider uppercase text-foreground">FAST ORDER ENTRY</span>
+                            <span id="order-entry-symbol" class="text-[11px] font-bold font-mono text-primary">BTCUSDT</span>
                         </div>
-                        <span class="text-[10px] font-mono text-slate-400">1-CLICK DESK</span>
+                        <span class="text-[10px] font-mono text-muted-foreground">1-CLICK DESK</span>
                     </div>
 
                     <!-- Buy/Long vs Sell/Short Tabs -->
-                    <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <div class="grid grid-cols-2 gap-1.5 p-1 bg-surface-2 rounded-lg border border-border">
                         <button id="order-side-buy" onclick="setOrderSide('BUY')" class="py-1 text-xs font-mono font-bold rounded tracking-wide transition bg-emerald-600 text-white shadow-sm">
                             BUY / LONG
                         </button>
@@ -504,29 +764,29 @@
 
                     <!-- Order Type Selector -->
                     <div class="flex items-center justify-between text-xs font-mono">
-                        <span class="text-slate-500 dark:text-slate-400">Order Type:</span>
-                        <div class="flex space-x-1">
+                        <span class="text-muted-foreground">Order Type:</span>
+                        <div class="flex gap-1">
                             <button id="type-market-btn" onclick="setOrderType('MARKET')" class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[11px]">MARKET</button>
                             <button id="type-limit-btn" onclick="setOrderType('LIMIT')" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[11px]">LIMIT</button>
                         </div>
                     </div>
 
                     <!-- Limit Price Input (Only active when LIMIT) -->
-                    <div id="limit-price-group" class="hidden space-y-1">
-                        <div class="flex justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    <div id="limit-price-group" class="hidden flex flex-col gap-1">
+                        <div class="flex justify-between text-[11px] font-mono text-muted-foreground">
                             <span>Limit Price (USDT):</span>
                         </div>
-                        <input type="number" id="order-limit-price" step="any" placeholder="Enter price" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-1 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 mono-num">
+                        <input type="number" id="order-limit-price" step="any" placeholder="Enter price" class="w-full bg-surface-2 border border-input rounded-md px-2.5 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-ring mono-num">
                     </div>
 
                     <!-- Leverage Slider -->
-                    <div class="space-y-1">
+                    <div class="flex flex-col gap-1">
                         <div class="flex justify-between text-[11px] font-mono">
-                            <span class="text-slate-500 dark:text-slate-400">Leverage:</span>
-                            <span id="leverage-display-badge" class="font-bold text-blue-600 dark:text-blue-400 font-mono">10x</span>
+                            <span class="text-muted-foreground">Leverage:</span>
+                            <span id="leverage-display-badge" class="font-bold text-primary font-mono">10x</span>
                         </div>
-                        <input type="range" id="order-leverage-slider" min="1" max="100" value="10" step="1" oninput="updateLeverage(this.value)" class="w-full accent-blue-600 bg-slate-200 dark:bg-slate-800 cursor-pointer h-1.5 rounded-lg">
-                        <div class="flex justify-between text-[9px] font-mono text-slate-400">
+                        <input type="range" id="order-leverage-slider" min="1" max="100" value="10" step="1" oninput="updateLeverage(this.value)" class="w-full accent-blue-600 bg-surface-2 cursor-pointer h-1.5 rounded-lg">
+                        <div class="flex justify-between text-[9px] font-mono text-muted-foreground">
                             <span>1x</span>
                             <span>25x</span>
                             <span>50x</span>
@@ -535,37 +795,37 @@
                     </div>
 
                     <!-- Position Size & Quick % Chips -->
-                    <div class="space-y-1.5">
+                    <div class="flex flex-col gap-1.5">
                         <div class="flex justify-between text-[11px] font-mono">
-                            <span class="text-slate-500 dark:text-slate-400">Position Size (USD):</span>
-                            <span id="order-avail-cash-hint" class="text-slate-400 text-[10px] mono-num">Avail: $1,000.00</span>
+                            <span class="text-muted-foreground">Position Size (USD):</span>
+                            <span id="order-avail-cash-hint" class="text-muted-foreground text-[10px] mono-num">Avail: $1,000.00</span>
                         </div>
-                        <div class="flex space-x-1">
-                            <input type="number" id="order-size-usd" value="100" min="5" step="10" placeholder="100" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-1 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 mono-num">
+                        <div class="flex gap-1">
+                            <input type="number" id="order-size-usd" value="100" min="5" step="10" placeholder="100" class="w-full bg-surface-2 border border-input rounded-md px-2.5 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-ring mono-num">
                         </div>
                         <!-- Percent Chips -->
                         <div class="grid grid-cols-4 gap-1 text-center">
-                            <button type="button" onclick="setQuickSize(10)" class="py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-400 hover:text-blue-600 hover:border-blue-400">10%</button>
-                            <button type="button" onclick="setQuickSize(25)" class="py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-400 hover:text-blue-600 hover:border-blue-400">25%</button>
-                            <button type="button" onclick="setQuickSize(50)" class="py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-400 hover:text-blue-600 hover:border-blue-400">50%</button>
-                            <button type="button" onclick="setQuickSize(100)" class="py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-mono text-slate-600 dark:text-slate-400 hover:text-blue-600 hover:border-blue-400">100%</button>
+                            <button type="button" onclick="setQuickSize(10)" class="py-1 rounded-md bg-surface-2 border border-border text-[10px] font-mono text-muted-foreground hover:text-primary hover:border-primary/50">10%</button>
+                            <button type="button" onclick="setQuickSize(25)" class="py-1 rounded-md bg-surface-2 border border-border text-[10px] font-mono text-muted-foreground hover:text-primary hover:border-primary/50">25%</button>
+                            <button type="button" onclick="setQuickSize(50)" class="py-1 rounded-md bg-surface-2 border border-border text-[10px] font-mono text-muted-foreground hover:text-primary hover:border-primary/50">50%</button>
+                            <button type="button" onclick="setQuickSize(100)" class="py-1 rounded-md bg-surface-2 border border-border text-[10px] font-mono text-muted-foreground hover:text-primary hover:border-primary/50">100%</button>
                         </div>
                     </div>
 
                     <!-- Stop-Loss & Take-Profit -->
                     <div class="grid grid-cols-2 gap-2 pt-1">
-                        <div class="space-y-1">
+                        <div class="flex flex-col gap-1">
                             <label class="text-[10px] font-mono text-rose-500 dark:text-rose-400 block font-semibold">STOP-LOSS ($)</label>
-                            <input type="number" id="order-sl-input" step="any" placeholder="Auto / Manual" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-rose-500 mono-num">
+                            <input type="number" id="order-sl-input" step="any" placeholder="Auto / Manual" class="w-full bg-surface-2 border border-input rounded-md px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-rose-500 mono-num">
                         </div>
-                        <div class="space-y-1">
+                        <div class="flex flex-col gap-1">
                             <label class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 block font-semibold">TAKE-PROFIT ($)</label>
-                            <input type="number" id="order-tp-input" step="any" placeholder="Auto / Manual" class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 mono-num">
+                            <input type="number" id="order-tp-input" step="any" placeholder="Auto / Manual" class="w-full bg-surface-2 border border-input rounded-md px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-emerald-500 mono-num">
                         </div>
                     </div>
 
-                    <!-- 1-Click Execute Button -->
-                    <button id="order-execute-btn" onclick="executeManualTrade()" class="w-full py-2.5 rounded-lg text-xs font-bold font-mono tracking-wider transition-all duration-200 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center justify-center space-x-1.5">
+                    <!-- 1-Click Execute Button (Magic Shimmer CTA) -->
+                    <button id="order-execute-btn" onclick="executeManualTrade()" class="magic-shimmer-btn w-full py-2.5 rounded-lg text-xs font-bold font-mono tracking-wider transition-all duration-200 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center justify-center space-x-1.5">
                         <span id="order-exec-icon">⚡</span>
                         <span id="order-exec-text">EXECUTE BUY / LONG (MARKET)</span>
                     </button>
@@ -578,12 +838,12 @@
         <section class="grid grid-cols-1 lg:grid-cols-2 gap-3">
 
             <!-- Card 1: Equity Curve Chart & Adaptive Parameters -->
-            <div class="bg-white dark:bg-[#0f1422] rounded-xl p-4 border border-slate-200 dark:border-slate-800/80 shadow-sm space-y-3 flex flex-col justify-between">
+            <div class="bg-card rounded-xl p-4 border border-border shadow-elevation-1 flex flex-col gap-3 justify-between">
                 <div>
-                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5 mb-2.5">
-                        <div class="flex items-center space-x-2">
-                            <i data-lucide="trending-up" class="w-4 h-4 text-blue-500"></i>
-                            <h3 class="text-sm font-bold tracking-wide uppercase text-slate-900 dark:text-white">EQUITY CURVE & PERFORMANCE</h3>
+                    <div class="flex items-center justify-between border-b border-border pb-2.5 mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="trending-up" class="w-4 h-4 text-primary"></i>
+                            <h3 class="text-sm font-bold tracking-wide uppercase text-foreground">EQUITY CURVE &amp; PERFORMANCE</h3>
                         </div>
                         <span id="chart-net-pnl" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">+$0.00</span>
                     </div>
@@ -594,40 +854,40 @@
                 </div>
 
                 <!-- Adaptive Tuner Status Panel -->
-                <div class="bg-slate-50 dark:bg-slate-900/90 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="bg-surface-1 p-3 rounded-lg border border-border flex flex-col gap-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-mono font-semibold text-purple-600 dark:text-purple-400 uppercase flex items-center space-x-1">
+                        <span class="text-xs font-mono font-semibold text-purple-600 dark:text-purple-400 uppercase flex items-center gap-1.5">
                             <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
                             <span>AI ADAPTIVE PARAMETERS</span>
                         </span>
-                        <button onclick="triggerTuner()" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 hover:bg-purple-100 transition">OPTIMIZE NOW</button>
+                        <button onclick="triggerTuner()" class="magic-shimmer-btn text-[10px] font-mono font-semibold px-2.5 py-1 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-300 border border-purple-500/25 hover:bg-purple-500/20 transition">OPTIMIZE NOW</button>
                     </div>
                     <div class="grid grid-cols-3 gap-2 text-center">
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">DISP ATR</div>
-                            <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200" id="tune-disp">1.2x</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">DISP ATR</div>
+                            <div class="text-xs font-bold font-mono text-foreground" id="tune-disp">1.2x</div>
                         </div>
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">TARGET RR</div>
-                            <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200" id="tune-rr">2.0R</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">TARGET RR</div>
+                            <div class="text-xs font-bold font-mono text-foreground" id="tune-rr">2.0R</div>
                         </div>
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">SWEEP ATR</div>
-                            <div class="text-xs font-bold font-mono text-slate-800 dark:text-slate-200" id="tune-sweep">0.10</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">SWEEP ATR</div>
+                            <div class="text-xs font-bold font-mono text-foreground" id="tune-sweep">0.10</div>
                         </div>
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 italic truncate" id="tune-rationale">Institutional Baseline Settings active</div>
+                    <div class="text-[11px] text-muted-foreground italic truncate" id="tune-rationale">Institutional Baseline Settings active</div>
                 </div>
             </div>
 
             <!-- Card 2: Delta Account Money Balance & Capital Metrics -->
-            <div class="bg-white dark:bg-[#0f1422] rounded-xl p-4 border border-slate-200 dark:border-slate-800/80 shadow-sm space-y-3 flex flex-col justify-between">
+            <div class="bg-card rounded-xl p-4 border border-border shadow-elevation-1 flex flex-col gap-3 justify-between">
                 <div>
-                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5 mb-2.5">
-                        <div class="flex items-center space-x-2">
+                    <div class="flex items-center justify-between border-b border-border pb-2.5 mb-2.5">
+                        <div class="flex items-center gap-2">
                             <i data-lucide="wallet" class="w-4 h-4 text-emerald-500"></i>
-                            <h3 class="text-sm font-bold tracking-wide uppercase text-slate-900 dark:text-white">DELTA ACCOUNT BALANCE</h3>
-                            <span id="delta-mode-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">TESTNET</span>
+                            <h3 class="text-sm font-bold tracking-wide uppercase text-foreground">DELTA ACCOUNT BALANCE</h3>
+                            <span id="delta-mode-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-primary/10 text-primary border border-primary/25">TESTNET</span>
                         </div>
                         <span id="delta-total-balance" class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400">$1,000.00 USDT</span>
                     </div>
@@ -638,43 +898,43 @@
                 </div>
 
                 <!-- Delta Live Capital Metrics Panel -->
-                <div class="bg-slate-50 dark:bg-slate-900/90 p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="bg-surface-1 p-3 rounded-lg border border-border flex flex-col gap-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 uppercase flex items-center space-x-1">
+                        <span class="text-xs font-mono font-semibold text-primary uppercase flex items-center gap-1.5">
                             <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-                            <span>DELTA MARGIN & CAPITAL METRICS</span>
+                            <span>DELTA MARGIN &amp; CAPITAL METRICS</span>
                         </span>
-                        <button onclick="fetchDeltaWallet(true)" id="delta-sync-btn" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 transition flex items-center space-x-1">
+                        <button onclick="fetchDeltaWallet(true)" id="delta-sync-btn" class="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-md bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition flex items-center gap-1">
                             <i id="delta-sync-icon" data-lucide="refresh-cw" class="w-3 h-3"></i>
                             <span>SYNC BALANCE</span>
                         </button>
                     </div>
                     <div class="grid grid-cols-3 gap-2 text-center">
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">AVAILABLE CASH</div>
-                            <div class="text-xs font-bold font-mono mono-num text-slate-800 dark:text-slate-200" id="delta-avail-cash">$1,000.00</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">AVAILABLE CASH</div>
+                            <div class="text-xs font-bold font-mono mono-num text-foreground" id="delta-avail-cash">$1,000.00</div>
                         </div>
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">POSITION MARGIN</div>
-                            <div class="text-xs font-bold font-mono mono-num text-slate-800 dark:text-slate-200" id="delta-pos-margin">$0.00</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">POSITION MARGIN</div>
+                            <div class="text-xs font-bold font-mono mono-num text-foreground" id="delta-pos-margin">$0.00</div>
                         </div>
-                        <div class="p-1.5 bg-white dark:bg-[#131929] rounded border border-slate-200 dark:border-slate-800">
-                            <div class="text-[10px] text-slate-400 font-mono">UNREALIZED PNL</div>
+                        <div class="p-2 bg-surface-2 rounded-md border border-border">
+                            <div class="text-[10px] text-muted-foreground font-mono">UNREALIZED PNL</div>
                             <div class="text-xs font-bold font-mono mono-num text-emerald-600 dark:text-emerald-400" id="delta-unrealized-pnl">+$0.00</div>
                         </div>
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 italic truncate" id="delta-status-rationale">Delta Exchange Testnet API Connected // Real-time Margin: 0.0%</div>
+                    <div class="text-[11px] text-muted-foreground italic truncate" id="delta-status-rationale">Delta Exchange Testnet API Connected // Real-time Margin: 0.0%</div>
                 </div>
             </div>
 
         </section>
 
-        <!-- 5. Bottom Multi-Tab Workspace (Bloomberg / Binance Style) -->
-        <section class="bg-white dark:bg-[#0f1422] rounded-xl border border-slate-200 dark:border-slate-800/80 shadow-sm overflow-hidden">
+        <!-- 5. Bottom Multi-Tab Workspace (shadcn Tabs + Border Beam) -->
+        <section class="bg-card rounded-xl border border-border shadow-elevation-1 magic-border-beam overflow-hidden">
             
             <!-- Navigation Tab Header -->
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 px-3 overflow-x-auto">
-                <div class="flex items-center space-x-1 min-w-max">
+            <div class="flex items-center justify-between border-b border-border bg-surface-1 px-3 overflow-x-auto">
+                <div class="flex items-center gap-1 min-w-max">
                     <button id="tab-btn-positions" onclick="switchDockTab('positions')" class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider transition dock-tab-active flex items-center space-x-1.5">
                         <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
                         <span>OPEN POSITIONS</span>
@@ -687,7 +947,7 @@
                     </button>
                     <button id="tab-btn-whales" onclick="switchDockTab('whales')" class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center space-x-1.5">
                         <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
-                        <span>WHALES & MACRO SENTIMENT</span>
+                        <span>WHALES &amp; MACRO SENTIMENT</span>
                     </button>
                     <button id="tab-btn-terminal" onclick="switchDockTab('terminal')" class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center space-x-1.5">
                         <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
@@ -695,8 +955,8 @@
                     </button>
                 </div>
 
-                <div class="flex items-center space-x-2 py-1.5 ml-4">
-                    <button onclick="fetchLatestData()" class="text-xs font-mono text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center space-x-1">
+                <div class="flex items-center gap-2 py-1.5 ml-4">
+                    <button onclick="fetchLatestData()" class="px-2 py-1 rounded-md text-xs font-mono text-muted-foreground hover:text-foreground hover:bg-surface-2 transition flex items-center gap-1">
                         <i data-lucide="refresh-cw" class="w-3 h-3"></i>
                         <span class="hidden sm:inline">REFRESH</span>
                     </button>
@@ -706,8 +966,8 @@
             <!-- Tab Content 1: Live Open Positions Table -->
             <div id="tab-pane-positions" class="p-3">
                 <!-- Segmented Broker Filter & Sync Indicator -->
-                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800 flex-wrap gap-2">
-                    <div class="flex items-center space-x-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-border flex-wrap gap-2">
+                    <div class="flex items-center gap-1 bg-surface-2 p-1 rounded-lg border border-border">
                         <button id="pos-filter-all" onclick="setPosFilter('ALL')" class="px-2.5 py-1 rounded text-xs font-mono font-bold bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm transition">
                             ALL (<span id="count-pos-all">0</span>)
                         </button>
@@ -718,15 +978,15 @@
                             📑 PAPER VIRTUAL (<span id="count-pos-paper">0</span>)
                         </button>
                     </div>
-                    <div class="flex items-center space-x-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <div class="flex items-center gap-2 text-[10px] font-mono text-muted-foreground">
+                        <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
                         <span id="pos-source-indicator">DELTA EXCHANGE SYNC ACTIVE</span>
                     </div>
                 </div>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs font-mono mono-num">
-                        <thead class="bg-slate-50 dark:bg-slate-900/80 text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                        <thead class="bg-surface-2 text-muted-foreground uppercase tracking-wider border-b border-border">
                             <tr>
                                 <th class="p-2.5">Asset</th>
                                 <th class="p-2.5">Broker / Source</th>
@@ -739,9 +999,9 @@
                                 <th class="p-2.5 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="open-positions-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-800 dark:text-slate-200">
+                        <tbody id="open-positions-tbody" class="divide-y divide-border/60 text-foreground">
                             <tr>
-                                <td colspan="9" class="text-center p-6 text-slate-400 dark:text-slate-500 font-sans">No open positions. Scanner waiting for high-probability SMC liquidity sweep setup.</td>
+                                <td colspan="9" class="text-center p-6 text-muted-foreground font-sans">No open positions. Scanner waiting for high-probability SMC liquidity sweep setup.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -749,13 +1009,13 @@
             </div>
 
             <!-- Tab Content 2: Pending Human Approvals -->
-            <div id="tab-pane-approvals" class="hidden p-3 space-y-2">
-                <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                    <div class="text-xs text-slate-500 dark:text-slate-400">Review and approve high-probability setups detected by Scanner in HUMAN execution mode:</div>
+            <div id="tab-pane-approvals" class="hidden p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between pb-2 border-b border-border">
+                    <div class="text-xs text-muted-foreground">Review and approve high-probability setups detected by Scanner in HUMAN execution mode:</div>
                     <span id="pending-count-badge" class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">0 PENDING</span>
                 </div>
-                <div id="pending-container" class="space-y-2 pt-1">
-                    <div class="text-xs text-slate-400 dark:text-slate-500 italic p-4 text-center bg-slate-50 dark:bg-slate-900/50 rounded-lg">No pending trade confirmations.</div>
+                <div id="pending-container" class="flex flex-col gap-2 pt-1">
+                    <div class="text-xs text-muted-foreground italic p-4 text-center bg-surface-1 rounded-lg border border-border">No pending trade confirmations.</div>
                 </div>
             </div>
 
@@ -764,69 +1024,69 @@
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                     
                     <!-- Fear & Greed Card -->
-                    <div class="bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="magic-card bg-surface-1 p-3.5 rounded-lg border border-border flex flex-col gap-2">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold uppercase text-slate-600 dark:text-slate-300">FEAR & GREED SENTIMENT</span>
+                            <span class="text-xs font-semibold uppercase text-foreground/80">FEAR &amp; GREED SENTIMENT</span>
                             <span id="fg-class-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300">NEUTRAL</span>
                         </div>
-                        <div class="flex items-baseline space-x-2">
-                            <span id="fg-score-val" class="text-2xl font-extrabold font-mono mono-num text-slate-900 dark:text-white">50</span>
-                            <span class="text-xs font-mono text-slate-400">/ 100</span>
+                        <div class="flex items-baseline gap-2">
+                            <span id="fg-score-val" class="text-2xl font-extrabold font-mono mono-num text-foreground">50</span>
+                            <span class="text-xs font-mono text-muted-foreground">/ 100</span>
                         </div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400" id="fg-advice-text">Market sentiment is balanced. Scanner filtering noisy moves.</div>
+                        <div class="text-[11px] text-muted-foreground" id="fg-advice-text">Market sentiment is balanced. Scanner filtering noisy moves.</div>
                     </div>
 
                     <!-- Macro Shield Card -->
-                    <div class="bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="magic-card bg-surface-1 p-3.5 rounded-lg border border-border flex flex-col gap-2">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold uppercase text-slate-600 dark:text-slate-300">MACRO EVENT SHIELD</span>
+                            <span class="text-xs font-semibold uppercase text-foreground/80">MACRO EVENT SHIELD</span>
                             <span id="macro-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">CLEAR</span>
                         </div>
-                        <div class="text-sm font-bold font-mono text-slate-900 dark:text-white" id="macro-status-text">NO ANNOUNCEMENT LOCK</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400" id="macro-reason-text">30m pre-event and 15m post-event guard active for CPI / FOMC / NFP.</div>
+                        <div class="text-sm font-bold font-mono text-foreground" id="macro-status-text">NO ANNOUNCEMENT LOCK</div>
+                        <div class="text-[11px] text-muted-foreground" id="macro-reason-text">30m pre-event and 15m post-event guard active for CPI / FOMC / NFP.</div>
                     </div>
 
                     <!-- Whale Position Flow Card -->
-                    <div class="bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="magic-card bg-surface-1 p-3.5 rounded-lg border border-border flex flex-col gap-2">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold uppercase text-slate-600 dark:text-slate-300">WHALE DERIVATIVES FLOW</span>
+                            <span class="text-xs font-semibold uppercase text-foreground/80">WHALE DERIVATIVES FLOW</span>
                             <span id="whale-ratio-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300">52% LONG</span>
                         </div>
-                        <div class="text-sm font-bold font-mono mono-num text-slate-900 dark:text-white" id="whale-sentiment-summary">TOP TRADER RATIO: 1.08</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400" id="whale-detail-text">Futures Open Interest & Whale taker volume aligned with daily bias.</div>
+                        <div class="text-sm font-bold font-mono mono-num text-foreground" id="whale-sentiment-summary">TOP TRADER RATIO: 1.08</div>
+                        <div class="text-[11px] text-muted-foreground" id="whale-detail-text">Futures Open Interest &amp; Whale taker volume aligned with daily bias.</div>
                     </div>
 
                     <!-- Funding & Liquidations Summary Card -->
-                    <div class="bg-slate-50 dark:bg-slate-900/70 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div class="magic-card bg-surface-1 p-3.5 rounded-lg border border-border flex flex-col gap-2">
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold uppercase text-slate-600 dark:text-slate-300">FUNDING & LIQUIDATIONS</span>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">+0.0100% / 8h</span>
+                            <span class="text-xs font-semibold uppercase text-foreground/80">FUNDING &amp; LIQUIDATIONS</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">+0.0100% / 8h</span>
                         </div>
-                        <div class="text-sm font-bold font-mono mono-num text-slate-900 dark:text-white">24h Liqs: $42.5M (68% Shorts)</div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Predictive Cascade Sweep Guard armed for high-volatility sweeps.</div>
+                        <div class="text-sm font-bold font-mono mono-num text-foreground">24h Liqs: $42.5M (68% Shorts)</div>
+                        <div class="text-[11px] text-muted-foreground">Predictive Cascade Sweep Guard armed for high-volatility sweeps.</div>
                     </div>
 
                 </div>
             </div>
 
             <!-- Tab Content 4: Live Streaming Terminal -->
-            <div id="tab-pane-terminal" class="hidden p-3 space-y-2">
+            <div id="tab-pane-terminal" class="hidden p-3 flex flex-col gap-2">
                 <div class="flex items-center justify-between pb-1">
-                    <div class="flex items-center space-x-2">
-                        <i data-lucide="terminal" class="w-4 h-4 text-blue-500"></i>
-                        <span class="text-xs font-mono font-bold text-slate-800 dark:text-white uppercase tracking-wider">LIVE TELEMETRY STREAM (tail -f live.log)</span>
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="terminal" class="w-4 h-4 text-primary"></i>
+                        <span class="text-xs font-mono font-bold text-foreground uppercase tracking-wider">LIVE TELEMETRY STREAM (tail -f live.log)</span>
+                        <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     </div>
-                    <div class="flex items-center space-x-3">
-                        <button onclick="clearTerminalLogs()" class="px-2 py-0.5 text-xs font-mono rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 transition">CLEAR</button>
-                        <label class="flex items-center space-x-1.5 text-xs font-mono text-slate-500 dark:text-slate-400 cursor-pointer">
-                            <input type="checkbox" id="autoscroll-chk" checked class="rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-0">
+                    <div class="flex items-center gap-3">
+                        <button onclick="clearTerminalLogs()" class="px-2.5 py-1 text-xs font-mono rounded-md bg-surface-2 text-foreground border border-border hover:bg-accent transition">CLEAR</button>
+                        <label class="flex items-center gap-1.5 text-xs font-mono text-muted-foreground cursor-pointer">
+                            <input type="checkbox" id="autoscroll-chk" checked class="rounded border-input text-primary focus:ring-0">
                             <span>AUTO-SCROLL</span>
                         </label>
                     </div>
                 </div>
 
-                <div id="terminal-box" class="h-64 overflow-y-auto bg-slate-900 text-slate-200 dark:bg-[#070a12] p-3 rounded-lg font-mono text-xs space-y-1 border border-slate-200 dark:border-slate-800 mono-num">
+                <div id="terminal-box" class="h-64 overflow-y-auto bg-slate-950 text-slate-200 p-3 rounded-lg font-mono text-xs flex flex-col gap-1 border border-border mono-num">
                     <div class="text-slate-500">[SYSTEM] Terminal initialized. Subscribing to live WebSocket telemetry stream...</div>
                 </div>
             </div>
@@ -835,62 +1095,70 @@
 
     </main>
 
-    <!-- Hotkeys Help Modal Dialog -->
-    <div id="hotkeys-modal" class="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white dark:bg-[#0f1422] border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-                    <i data-lucide="keyboard" class="w-4 h-4 text-blue-500"></i>
+    <!-- Hotkeys Help Modal Dialog (shadcn Dialog) -->
+    <div id="hotkeys-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-popover text-popover-foreground border border-border rounded-2xl max-w-md w-full p-5 flex flex-col gap-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-border pb-2.5">
+                <h3 class="text-base font-bold text-foreground flex items-center gap-2">
+                    <i data-lucide="keyboard" class="w-4 h-4 text-primary"></i>
                     <span>PRO TERMINAL HOTKEYS</span>
                 </h3>
-                <button onclick="toggleHotkeysHelp()" class="text-slate-400 hover:text-slate-600 dark:hover:text-white font-mono text-lg">&times;</button>
+                <button onclick="toggleHotkeysHelp()" class="text-muted-foreground hover:text-foreground font-mono text-lg">&times;</button>
             </div>
-            <div class="space-y-2 text-xs font-mono">
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-blue-600 dark:text-blue-400 font-bold">Spacebar</span>
-                    <span class="text-slate-600 dark:text-slate-300">Pause / Resume Scanner</span>
+            <div class="flex flex-col gap-1 text-xs font-mono">
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-primary font-bold">Spacebar</span>
+                    <span class="text-muted-foreground">Pause / Resume Scanner</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-rose-600 dark:text-rose-400 font-bold">F key</span>
-                    <span class="text-slate-600 dark:text-slate-300">Emergency Flatten (Close All)</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-rose-500 font-bold">F key</span>
+                    <span class="text-muted-foreground">Emergency Flatten (Close All)</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-emerald-600 dark:text-emerald-400 font-bold">Key 1</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to BTC/USDT</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-emerald-500 font-bold">Key 1</span>
+                    <span class="text-muted-foreground">Switch to BTC/USDT</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-emerald-600 dark:text-emerald-400 font-bold">Key 2</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to ETH/USDT</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-emerald-500 font-bold">Key 2</span>
+                    <span class="text-muted-foreground">Switch to ETH/USDT</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-emerald-600 dark:text-emerald-400 font-bold">Key 3</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to SOL/USDT</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-emerald-500 font-bold">Key 3</span>
+                    <span class="text-muted-foreground">Switch to SOL/USDT</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-emerald-600 dark:text-emerald-400 font-bold">Key 4</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to XRP/USDT</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-emerald-500 font-bold">Key 4</span>
+                    <span class="text-muted-foreground">Switch to XRP/USDT</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-emerald-600 dark:text-emerald-400 font-bold">Key 5</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to DOGE/USDT</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-emerald-500 font-bold">Key 5</span>
+                    <span class="text-muted-foreground">Switch to DOGE/USDT</span>
                 </div>
-                <div class="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/60">
-                    <span class="text-amber-600 dark:text-amber-400 font-bold">Key 6</span>
-                    <span class="text-slate-600 dark:text-slate-300">Switch to XAUT/USDT (Gold)</span>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-amber-500 font-bold">Key 6</span>
+                    <span class="text-muted-foreground">Switch to XAUT/USDT (Gold)</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-amber-500 font-bold">Key 7</span>
+                    <span class="text-muted-foreground">Switch to PAXG/USDT (Gold)</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-border/60">
+                    <span class="text-slate-400 font-bold">Key 8</span>
+                    <span class="text-muted-foreground">Switch to XAG/USDT (Silver)</span>
                 </div>
             </div>
-            <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center italic">
+            <div class="text-[11px] text-muted-foreground text-center italic">
                 Note: Hotkeys are automatically disabled when typing inside form inputs.
             </div>
-            <button onclick="toggleHotkeysHelp()" class="w-full py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition">
+            <button onclick="toggleHotkeysHelp()" class="w-full py-2 rounded-lg bg-secondary hover:bg-accent text-xs font-semibold text-secondary-foreground border border-border transition">
                 CLOSE
             </button>
         </div>
     </div>
 
     <!-- Footer -->
-    <footer class="border-t border-slate-200 dark:border-slate-800/80 py-3 text-center text-xs font-mono text-slate-400 dark:text-slate-500">
-        QUANTUM SMC TRADING TERMINAL v2.0 // INSTITUTIONAL LIQUIDITY SWEEP & MULTI-BROKER ENGINE
+    <footer class="border-t border-border py-3 text-center text-xs font-mono text-muted-foreground bg-card/50">
+        QUANTUM SMC TRADING TERMINAL v2.0 // SHADCN + STAGEWISE + MAGIC UI EDITION
     </footer>
 
     <!-- Core Interactive Client Script -->
@@ -910,7 +1178,7 @@
         let lastPrices = {};
 
         // Watchlist includes all 6 institutional symbols
-        const WATCHLIST = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "XAUTUSDT"];
+        const WATCHLIST = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT"];
 
         // --- Theme Management (Light / Dark Mode) ---
         function initTheme() {
@@ -1003,6 +1271,8 @@
             let tvSymbol = "BINANCE:" + symbol;
             if (symbol === "XAUTUSDT") {
                 tvSymbol = "TETHER:XAUTUSD";
+            } else if (symbol === "XAGUSDT") {
+                tvSymbol = "FX:XAGUSD";
             }
             const tvInterval = interval === "1m" ? "1" : interval === "5m" ? "5" : interval === "15m" ? "15" : interval === "1h" ? "60" : interval === "4h" ? "240" : "15";
             const isDark = document.documentElement.classList.contains('dark');
@@ -1085,7 +1355,7 @@
             if (badge) badge.innerText = `ACTIVE: ${activeSymbol}`;
 
             const chartTitle = document.getElementById('chart-symbol-title');
-            if (chartTitle) chartTitle.innerText = activeSymbol === 'XAUTUSDT' ? 'TETHER:XAUTUSD' : `BINANCE:${activeSymbol}`;
+            if (chartTitle) chartTitle.innerText = activeSymbol === 'XAUTUSDT' ? 'TETHER:XAUTUSD' : activeSymbol === 'XAGUSDT' ? 'FX:XAGUSD' : `BINANCE:${activeSymbol}`;
 
             const obBadge = document.getElementById('orderbook-symbol-badge');
             if (obBadge) obBadge.innerText = activeSymbol;
@@ -1443,30 +1713,16 @@
             if (window.lucide) window.lucide.createIcons();
         }
 
-        // --- Emergency Flatten All Open Positions ---
+        // --- Emergency Kill Switch (Flatten All Open Positions & Halt Scanner) ---
         async function emergencyFlatten() {
-            if (!confirm('⚠️ EMERGENCY FLATTEN: Close ALL open positions at current market price?')) {
+            if (!confirm('🛑 EMERGENCY KILL SWITCH: Close ALL open positions immediately and pause scanning?')) {
                 return;
             }
             try {
-                showToast("Initiating Emergency Flatten sequence...", "warning");
-                const res = await fetch('/api/paper');
+                showToast("Initiating Emergency Kill Switch sequence...", "warning");
+                const res = await fetch('/api/control/emergency-stop', { method: 'POST' });
                 const data = await res.json();
-                const openPos = data.open_positions || [];
-                const deltaPos = data.delta_positions || [];
-
-                if (openPos.length === 0 && deltaPos.length === 0) {
-                    showToast("No active positions to flatten.", "info");
-                    return;
-                }
-
-                for (const pos of openPos) {
-                    await fetch(`/api/paper/close/${pos.trade_id}`, { method: 'POST' });
-                }
-                for (const dpos of deltaPos) {
-                    await fetch(`/api/delta/close/${dpos.symbol}`, { method: 'POST' });
-                }
-                showToast(`Flattened ${openPos.length + deltaPos.length} position(s) successfully!`, "success");
+                showToast("Kill Switch Activated: All positions flattened & scanning paused.", "success");
                 fetchLatestData();
             } catch (err) {
                 console.error("Emergency Flatten Error", err);
@@ -1503,13 +1759,15 @@
                 return;
             }
 
-            // Keys '1' through '6' = Quick Symbol Switch
+            // Keys '1' through '8' = Quick Symbol Switch
             if (e.key === '1') { switchActiveSymbol('BTCUSDT'); }
             else if (e.key === '2') { switchActiveSymbol('ETHUSDT'); }
             else if (e.key === '3') { switchActiveSymbol('SOLUSDT'); }
             else if (e.key === '4') { switchActiveSymbol('XRPUSDT'); }
             else if (e.key === '5') { switchActiveSymbol('DOGEUSDT'); }
             else if (e.key === '6') { switchActiveSymbol('XAUTUSDT'); }
+            else if (e.key === '7') { switchActiveSymbol('PAXGUSDT'); }
+            else if (e.key === '8') { switchActiveSymbol('XAGUSDT'); }
         });
 
         // --- Latency Measurement ---
@@ -2153,6 +2411,15 @@
             if (window.lucide) {
                 window.lucide.createIcons();
             }
+
+            // Magic UI: Pointer-tracking radial spotlight on .magic-card elements
+            document.querySelectorAll('.magic-card').forEach(card => {
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+                    card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+                });
+            });
 
             // Setup polling intervals
             setInterval(fetchLatestData, 8000);

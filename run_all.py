@@ -166,19 +166,84 @@ def main():
     if hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, shutdown)
 
-    # Supervise child processes
+    # Supervise child processes with auto-restart watchdog
+    bot_failures = []
+    server_failures = []
+
     try:
         while not stop_requested.is_set():
-            time.sleep(0.5)
-            # Check if either process died unexpectedly
-            if p_server.poll() is not None:
-                print(f"\n{RED}❌ Server process stopped unexpectedly (exit code {p_server.returncode}){RESET}")
-                shutdown()
-                break
-            if p_bot.poll() is not None:
-                print(f"\n{RED}❌ Trader Bot process stopped unexpectedly (exit code {p_bot.returncode}){RESET}")
-                shutdown()
-                break
+            time.sleep(1.0)
+            now_t = time.time()
+
+            # Prune failure timestamps older than 60 seconds
+            bot_failures = [t for t in bot_failures if now_t - t < 60.0]
+            server_failures = [t for t in server_failures if now_t - t < 60.0]
+
+            # 1. Check Trader Bot Process
+            if p_bot.poll() is not None and not stop_requested.is_set():
+                exit_code = p_bot.returncode
+                bot_failures.append(now_t)
+                print(f"\n{RED}⚠️ Trader Bot process exited unexpectedly (code {exit_code}). [Crash {len(bot_failures)}/3 in 60s]{RESET}")
+
+                if len(bot_failures) >= 3:
+                    print(f"{YELLOW}🛑 Consecutive Crash Limit Reached (3 in 60s). Circuit Breaker ACTIVE: Pausing 60s before restart...{RESET}")
+                    time.sleep(60.0)
+                    bot_failures.clear()
+                else:
+                    time.sleep(2.0)
+
+                if not stop_requested.is_set():
+                    print(f"{GREEN}🔄 [WATCHDOG] Auto-restarting trader_bot.py daemon...{RESET}")
+                    p_bot = subprocess.Popen(
+                        bot_cmd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        bufsize=1,
+                        env=child_env,
+                    )
+                    processes[1] = ("BOT", p_bot)
+                    t_bot = threading.Thread(
+                        target=stream_output,
+                        args=(p_bot.stdout, "[BOT]   ", GREEN),
+                        daemon=True,
+                    )
+                    t_bot.start()
+
+            # 2. Check Server Process
+            if p_server.poll() is not None and not stop_requested.is_set():
+                exit_code = p_server.returncode
+                server_failures.append(now_t)
+                print(f"\n{RED}⚠️ Web Server process exited unexpectedly (code {exit_code}). [Crash {len(server_failures)}/3 in 60s]{RESET}")
+
+                if len(server_failures) >= 3:
+                    print(f"{YELLOW}🛑 Consecutive Crash Limit Reached (3 in 60s). Pausing 30s before restart...{RESET}")
+                    time.sleep(30.0)
+                    server_failures.clear()
+                else:
+                    time.sleep(2.0)
+
+                if not stop_requested.is_set():
+                    print(f"{CYAN}🔄 [WATCHDOG] Auto-restarting server.py...{RESET}")
+                    p_server = subprocess.Popen(
+                        server_cmd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        bufsize=1,
+                        env=child_env,
+                    )
+                    processes[0] = ("SERVER", p_server)
+                    t_server = threading.Thread(
+                        target=stream_output,
+                        args=(p_server.stdout, "[SERVER]", CYAN),
+                        daemon=True,
+                    )
+                    t_server.start()
     except KeyboardInterrupt:
         shutdown()
 

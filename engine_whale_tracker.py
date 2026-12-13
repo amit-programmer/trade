@@ -86,3 +86,55 @@ def get_whale_derivatives_data(symbol: str) -> Dict[str, Any]:
     _CACHE[cache_key] = result
     _CACHE[f"{cache_key}_time"] = now
     return result
+
+
+def evaluate_whale_alignment(symbol: str, direction: str) -> Dict[str, Any]:
+    """
+    Bi-Directional Smart Money Validation:
+    - For BUY / LONG: Checks for smart money accumulation and healthy long participation.
+    - For SELL / SHORT: Checks for smart money distribution and healthy short positioning.
+    """
+    data = get_whale_derivatives_data(symbol)
+    is_long = direction.upper() in ("LONG", "BUY")
+
+    try:
+        long_pct = float(data.get("top_traders_long_pct", "50%").replace("%", ""))
+        short_pct = float(data.get("top_traders_short_pct", "50%").replace("%", ""))
+    except Exception:
+        long_pct, short_pct = 50.0, 50.0
+
+    if is_long:
+        if long_pct >= 52.0:
+            status = "ALIGNED_ACCUMULATION"
+            desc = f"Whale Accumulation: Top traders {long_pct}% Long. Derivatives flow supports bullish setup."
+            score_mod = +5
+        elif long_pct <= 38.0:
+            status = "FIGHTING_WHALES"
+            desc = f"Heavy Bearish Whale Flow ({short_pct}% Short). Buying against top trader positioning."
+            score_mod = -10
+        else:
+            status = "BALANCED"
+            desc = f"Balanced whale flow ({long_pct}% Long / {short_pct}% Short)."
+            score_mod = 0
+    else:
+        if short_pct >= 52.0:
+            status = "ALIGNED_DISTRIBUTION"
+            desc = f"Whale Distribution: Top traders {short_pct}% Short. Derivatives flow supports bearish setup."
+            score_mod = +5
+        elif short_pct <= 38.0:
+            status = "FIGHTING_WHALES"
+            desc = f"Heavy Bullish Whale Flow ({long_pct}% Long). Shorting against top trader positioning."
+            score_mod = -10
+        else:
+            status = "BALANCED"
+            desc = f"Balanced whale flow ({long_pct}% Long / {short_pct}% Short)."
+            score_mod = 0
+
+    return {
+        "status": status,
+        "direction": direction.upper(),
+        "long_pct": long_pct,
+        "short_pct": short_pct,
+        "score_modifier": score_mod,
+        "summary": desc,
+    }

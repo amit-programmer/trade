@@ -58,9 +58,10 @@ def check_market_spread(
             if bid > 0 and ask > 0:
                 spread_pct = ((ask - bid) / ask) * 100.0
                 if spread_pct > max_spread_pct:
+                    log.warning("🔍 SPREAD_GATE_TRIGGERED: %s spread %.3f%% exceeds max allowable %.3f%%", norm_sym, spread_pct, max_spread_pct)
                     return (
                         False,
-                        f"SPREAD_TOO_WIDE: Spread {spread_pct:.3f}% exceeds maximum allowable {max_spread_pct:.3f}%",
+                        f"SPREAD_TOO_WIDE: SPREAD_GATE_TRIGGERED: Spread {spread_pct:.3f}% exceeds maximum allowable {max_spread_pct:.3f}%",
                         round(spread_pct, 4),
                     )
                 return True, "SPREAD_OK", round(spread_pct, 4)
@@ -160,9 +161,10 @@ def check_anti_tilt_lockout(
         if elapsed < lockout_seconds:
             remaining = lockout_seconds - elapsed
             mins_rem = int(remaining // 60)
+            log.warning("❄️ ANTI_TILT_TRIGGERED: %d consecutive realized losses. System locked for %dm.", consecutive_losses, mins_rem)
             return (
                 True,
-                f"ANTI_TILT_LOCKOUT_ACTIVE: {consecutive_losses} consecutive realized losses. "
+                f"ANTI_TILT_LOCKOUT_ACTIVE: ANTI_TILT_TRIGGERED: {consecutive_losses} consecutive realized losses. "
                 f"System cooling down for capital preservation. Time remaining: {mins_rem}m.",
                 round(remaining, 1),
             )
@@ -290,16 +292,18 @@ def check_funding_rate_gate(
                 fr = float(data[0].get("fundingRate", 0.0))
                 is_long = direction.upper() in ("LONG", "BUY")
                 if is_long and fr > max_abs_funding:
+                    log.warning("💸 FUNDING_GATE_TRIGGERED: %s rate %+.3f%% > +%.2f%%. Long negative carry", norm_sym, fr*100, max_abs_funding*100)
                     return (
                         False,
-                        f"FUNDING_RATE_HIGH_LONG: Funding rate {fr*100:+.3f}% > +{max_abs_funding*100:.2f}%. "
+                        f"FUNDING_RATE_HIGH_LONG: FUNDING_GATE_TRIGGERED: Funding rate {fr*100:+.3f}% > +{max_abs_funding*100:.2f}%. "
                         f"Longs face aggressive negative carry drag.",
                         fr,
                     )
                 elif (not is_long) and fr < -max_abs_funding:
+                    log.warning("💸 FUNDING_GATE_TRIGGERED: %s rate %+.3f%% < -%.2f%%. Short negative carry", norm_sym, fr*100, max_abs_funding*100)
                     return (
                         False,
-                        f"FUNDING_RATE_HIGH_SHORT: Funding rate {fr*100:+.3f}% < -{max_abs_funding*100:.2f}%. "
+                        f"FUNDING_RATE_HIGH_SHORT: FUNDING_GATE_TRIGGERED: Funding rate {fr*100:+.3f}% < -{max_abs_funding*100:.2f}%. "
                         f"Shorts face aggressive negative carry drag.",
                         fr,
                     )
@@ -348,9 +352,10 @@ def check_flash_crash_circuit_breaker(
                     max_move = max(drop_pct, spike_pct)
                     if max_move >= max_1m_drop_pct:
                         _CIRCUIT_BREAKER_UNTIL = now_t + cooldown_seconds
+                        log.warning("⚡ FLASH_CRASH_TRIGGERED: Extreme 1m BTC volatility (%.2f%% >= %.2f%%). Pausing %dm", max_move, max_1m_drop_pct, int(cooldown_seconds // 60))
                         return (
                             True,
-                            f"CIRCUIT_BREAKER_TRIPPED: Extreme 1m BTC volatility ({max_move:.2f}% >= {max_1m_drop_pct}%). "
+                            f"CIRCUIT_BREAKER_TRIPPED: FLASH_CRASH_TRIGGERED: Extreme 1m BTC volatility ({max_move:.2f}% >= {max_1m_drop_pct}%). "
                             f"Emergency pause for {int(cooldown_seconds // 60)} minutes.",
                         )
         except Exception as exc:

@@ -1,0 +1,126 @@
+{
+  "FINAL_CONFIG": {
+    "ETHUSDT": {
+      "timeframe": "1h",
+      "min_rr": 1.5,
+      "max_trades_per_day": 2,
+      "risk": 20.0,
+      "long_enabled": true,
+      "short_enabled": true,
+      "status": "KEEP"
+    },
+    "BTCUSDT": {
+      "timeframe": "1h",
+      "min_rr": 1.5,
+      "max_trades_per_day": 2,
+      "risk": 20.0,
+      "long_enabled": true,
+      "short_enabled": true,
+      "status": "KEEP"
+    },
+    "SOLUSDT": {
+      "timeframe": "15m",
+      "min_rr": 1.5,
+      "max_trades_per_day": 1,
+      "risk": 20.0,
+      "long_enabled": true,
+      "short_enabled": true,
+      "status": "KEEP 15m ONLY"
+    },
+    "XRPUSDT": {
+      "timeframe": "1h",
+      "min_rr": 1.5,
+      "max_trades_per_day": 2,
+      "risk": 20.0,
+      "long_enabled": false,
+      "short_enabled": true,
+      "status": "KEEP Short-only"
+    },
+    "DOGEUSDT": {
+      "timeframe": "1h",
+      "min_rr": 1.5,
+      "max_trades_per_day": 2,
+      "risk": 20.0,
+      "long_enabled": false,
+      "short_enabled": true,
+      "status": "KEEP Short-only"
+    },
+    "XAUTUSDT": {
+      "timeframe": "1h",
+      "min_rr": 2.5,
+      "max_trades_per_day": 1,
+      "risk": 20.0,
+      "long_enabled": true,
+      "short_enabled": true,
+      "session": "13:00-23:30 IST",
+      "status": "WAIT"
+    },
+    "XAGUSDT": {
+      "timeframe": "1h",
+      "min_rr": 3.0,
+      "max_trades_per_day": 0,
+      "risk": 10.0,
+      "long_enabled": false,
+      "short_enabled": false,
+      "status": "BAND"
+    },
+    "ETHUSDT_1m": {
+      "timeframe": "1m",
+      "max_trades_per_day": 3,
+      "long_enabled": true,
+      "short_enabled": true,
+      "min_rr": 1.5
+    },
+    "BTCUSDT_1m": {
+      "timeframe": "1m",
+      "max_trades_per_day": 3,
+      "long_enabled": true,
+      "short_enabled": true,
+      "min_rr": 1.5
+    },
+    "SOLUSDT_1m": {
+      "timeframe": "1m",
+      "max_trades_per_day": 1,
+      "long_enabled": true,
+      "short_enabled": true,
+      "min_rr": 1.5
+    },
+    "SOLUSDT_1h": {
+      "status": "STOP - -$250 loss hai"
+    },
+    "XAUTUSDT_15m": {
+      "status": "STOP - -$99 loss hai"
+    }
+  },
+  "ASSET_CONFIG": {
+    "CRYPTO": {
+      "timeframe": "1h",
+      "min_rr": 1.5,
+      "max_trades_per_day": 2,
+      "sl_multiplier": 1.0,
+      "mc_threshold": 60,
+      "risk": 20.0,
+      "pairs": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT"]
+    },
+    "GOLD": {
+      "timeframe": "1h",
+      "min_rr": 2.5,
+      "max_trades_per_day": 1,
+      "sl_multiplier": 1.5,
+      "risk": 20.0,
+      "mc_threshold": 60,
+      "session": "13:00-23:30 IST",
+      "pairs": ["XAUTUSDT", "PAXGUSDT"]
+    },
+    "SILVER": {
+      "timeframe": "1h",
+      "min_rr": 3.0,
+      "max_trades_per_day": 0,
+      "sl_multiplier": 2.0,
+      "risk": 10.0,
+      "mc_threshold": 60,
+      "session": "13:00-23:30 IST",
+      "pairs": ["XAGUSDT"]
+    }
+  }
+}

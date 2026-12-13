@@ -124,3 +124,61 @@ def check_macro_event_block(buffer_pre_min: int = 30, buffer_post_min: int = 15)
         "timing": "Clear",
         "reason": "No high-impact macro announcements within event buffer.",
     }
+
+
+def check_crowded_funding_filter(symbol: str, direction: str, funding_rate: Optional[float] = None) -> Dict[str, Any]:
+    """
+    Bi-Directional Crowded Positioning & Funding Squeeze Gate:
+    - If direction == 'SHORT' and funding rate is heavily negative (< -0.03% / 8h):
+      Shorts are crowded and paying high funding -> Risk of sharp short squeeze -> Reject / flag setup.
+    - If direction == 'LONG' and funding rate is heavily positive (> +0.05% / 8h):
+      Longs are crowded and paying high funding -> Risk of long cascade liquidation -> Reject / flag setup.
+    """
+    clean_sym = symbol.upper().strip()
+    is_short = direction.upper() in ("SHORT", "SELL")
+    rate = funding_rate
+
+    # If funding rate was not provided directly, attempt public Binance futures fetch
+    if rate is None:
+        try:
+            url = f"https://fapi.binance.com/fapi/v1/fundingRate?symbol={clean_sym}&limit=1"
+            res = requests.get(url, timeout=4)
+            if res.status_code == 200:
+                rows = res.json()
+                if isinstance(rows, list) and rows:
+                    rate = float(rows[-1].get("fundingRate", 0.0))
+        except Exception:
+            rate = 0.0001  # Safe neutral default (+0.01% baseline)
+
+    if rate is None:
+        rate = 0.0001
+
+    rate_pct = rate * 100.0  # Convert to percentage (e.g. 0.0001 -> 0.01%)
+
+    # Check Crowded Shorts (Heavy negative funding e.g. < -0.03%)
+    if is_short and rate < -0.0003:
+        return {
+            "status": "REJECT",
+            "is_crowded": True,
+            "funding_rate": rate,
+            "funding_rate_pct": f"{rate_pct:+.4f}%",
+            "reason": f"Crowded Shorts Trap: Funding rate is heavily negative ({rate_pct:+.4f}%). High risk of violent short squeeze rally. Avoid short entry.",
+        }
+
+    # Check Crowded Longs (Heavy positive funding e.g. > +0.05%)
+    if not is_short and rate > 0.0005:
+        return {
+            "status": "REJECT",
+            "is_crowded": True,
+            "funding_rate": rate,
+            "funding_rate_pct": f"{rate_pct:+.4f}%",
+            "reason": f"Crowded Longs Trap: Funding rate is heavily positive ({rate_pct:+.4f}%). High risk of cascade long flush. Avoid long entry.",
+        }
+
+    return {
+        "status": "PASS",
+        "is_crowded": False,
+        "funding_rate": rate,
+        "funding_rate_pct": f"{rate_pct:+.4f}%",
+        "reason": f"Funding rate healthy ({rate_pct:+.4f}% / 8h). No crowded side positioning detected.",
+    }

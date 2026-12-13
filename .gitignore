@@ -25,6 +25,9 @@ crash_dump.json
 paper_positions.json
 paper_positions_history.json
 adaptive_config.json
+trade_audit.jsonl
+.cache_backtest/
+*.jsonl
 .trader_bot.pid
 *.pid
 *.log*
@@ -33,6 +36,7 @@ trader_bot.log
 .tmp
 scratch/
 chart_*.png
+*_backup_*
 
 # =============================================================================
 # PYTHON ENVIRONMENTS & ARTIFACTS

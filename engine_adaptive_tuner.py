@@ -151,6 +151,25 @@ def run_adaptive_self_tuning(
     losses = [p for p in closed_positions if float(p.get("realized_pnl_usd", 0)) < 0]
     win_rate = (len(wins) / total_trades * 100) if total_trades > 0 else 0.0
 
+    # Directional Breakdown (Long vs Short Win Rates)
+    long_trades = [p for p in closed_positions if str(p.get("direction", "")).upper() in ("LONG", "BUY")]
+    short_trades = [p for p in closed_positions if str(p.get("direction", "")).upper() in ("SHORT", "SELL")]
+    long_wins = [p for p in long_trades if float(p.get("realized_pnl_usd", 0)) > 0]
+    short_wins = [p for p in short_trades if float(p.get("realized_pnl_usd", 0)) > 0]
+    long_wr = (len(long_wins) / len(long_trades) * 100) if long_trades else 0.0
+    short_wr = (len(short_wins) / len(short_trades) * 100) if short_trades else 0.0
+
+    current_config["directional_stats"] = {
+        "long_trades": len(long_trades),
+        "long_wins": len(long_wins),
+        "long_win_rate": round(long_wr, 1),
+        "short_trades": len(short_trades),
+        "short_wins": len(short_wins),
+        "short_win_rate": round(short_wr, 1),
+        "min_mc_win_prob_long": 62.0,  # Fix 1: Long strictness (62% min win probability)
+        "min_mc_win_prob_short": 57.0, # Fix 1: Short threshold (57% min win probability)
+    }
+
     # Classify failure patterns
     stop_hits = [p for p in losses if "STOP" in str(p.get("exit_reason", "")).upper()]
     be_hits = [p for p in closed_positions if "BE" in str(p.get("exit_reason", "")).upper()]
@@ -158,6 +177,8 @@ def run_adaptive_self_tuning(
     system_prompt = (
         "You are an institutional quantitative risk director and SMC trading algorithmic optimizer.\n"
         "Your task is to analyze recent live closed trade performance and determine whether to tighten or expand parameters.\n"
+        "Pay special attention to Bi-Directional balance: Long Win Rate vs Short Win Rate.\n"
+        "If Sell trades have lower win rates, tighten Short criteria (higher displacement ATR requirement).\n"
         "Rules:\n"
         "1. If frequent Stop-Loss hits occur due to false sweeps or choppy fakeouts, increase min_displacement_atr (1.0 to 2.5) and min_confidence_score (60 to 90).\n"
         "2. If win rate is high (>60%) and momentum is strong, expand min_risk_reward / target_rr (1.5 to 4.0) to maximize trending runners.\n"
@@ -180,8 +201,9 @@ def run_adaptive_self_tuning(
     )
 
     summary_text = (
-        f"Total Trades: {total_trades} | Wins: {len(wins)} | Losses: {len(losses)} | "
-        f"Win Rate: {win_rate:.1f}% | Stop Hits: {len(stop_hits)} | Breakeven Exits: {len(be_hits)}\n"
+        f"Total Trades: {total_trades} | Wins: {len(wins)} | Losses: {len(losses)} | Overall Win Rate: {win_rate:.1f}%\n"
+        f"Directional Breakdown -> Longs: {len(long_trades)} (WR: {long_wr:.1f}%) | Shorts: {len(short_trades)} (WR: {short_wr:.1f}%)\n"
+        f"Failure Modes -> Stop Hits: {len(stop_hits)} | Breakeven Exits: {len(be_hits)}\n"
         f"Current Config -> Disp ATR: {current_config.get('min_displacement_atr')} | "
         f"Target RR: {current_config.get('target_rr')} | Min Confidence: {current_config.get('min_confidence_score', 75)} | Sweep ATR: {current_config.get('min_sweep_atr')}"
     )

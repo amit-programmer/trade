@@ -12,7 +12,7 @@ import logging
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -21,7 +21,34 @@ from engine_exit_manager import check_trade_stage, generate_exit_plan
 log = logging.getLogger("trader_bot")
 PAPER_FILE = Path(__file__).resolve().parent / "paper_positions.json"
 HISTORY_FILE = Path(__file__).resolve().parent / "paper_positions_history.json"
+AUDIT_FILE = Path(__file__).resolve().parent / "trade_audit.jsonl"
 _LOCK = threading.RLock()
+
+
+def record_trade_audit(pos: Dict[str, Any]) -> None:
+    """Appends an immutable institutional audit trail entry to trade_audit.jsonl."""
+    try:
+        audit_entry = {
+            "trade_id": pos.get("trade_id") or pos.get("id"),
+            "pair": pos.get("symbol"),
+            "direction": pos.get("direction"),
+            "entry_price": float(pos.get("entry_price") or 0.0),
+            "stop_loss": float(pos.get("stop_loss") or pos.get("initial_stop_loss") or 0.0),
+            "target": float(pos.get("target") or pos.get("tp2") or 0.0),
+            "quantity": float(pos.get("quantity") or 0.0),
+            "max_loss_usd": float(pos.get("max_loss_usd") or 20.0),
+            "groq_grade": pos.get("groq_grade") or pos.get("ai_grade") or (pos.get("ai_data") or {}).get("setup_grade", "A"),
+            "groq_reason": pos.get("groq_reason") or pos.get("ai_reason") or (pos.get("ai_data") or {}).get("trade_pick_reason", "Institutional SMC setup validated"),
+            "mc_prob": pos.get("mc_prob") or (pos.get("sim_data") or {}).get("target_win_prob", "N/A"),
+            "funding": pos.get("funding_rate") or pos.get("funding", 0.0),
+            "htf_bias": pos.get("htf_bias", "NEUTRAL"),
+            "time_utc": datetime.now(timezone.utc).isoformat(),
+        }
+        with open(AUDIT_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(audit_entry) + "\n")
+        log.info("Audit Trail recorded in trade_audit.jsonl for %s (%s)", pos.get("symbol"), pos.get("direction"))
+    except Exception as exc:
+        log.warning("Failed to write to trade_audit.jsonl: %s", exc)
 
 
 class PaperBroker:
@@ -270,14 +297,34 @@ class PaperBroker:
             return 0.0
         return round(abs(net_pnl), 2)
 
+    def get_weekly_realized_loss_usd(self) -> float:
+        """Calculates this week's net realized loss (in USD) since Monday 00:00 UTC."""
+        now_utc = datetime.now(timezone.utc)
+        start_of_week = (now_utc - timedelta(days=now_utc.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        start_iso = start_of_week.isoformat()
+        net_pnl = 0.0
+        has_trades = False
+        all_closed = self.get_all_historical_closed_positions()
+        for t in all_closed:
+            c_ts = t.get("closed_ts", "")
+            if c_ts >= start_iso:
+                has_trades = True
+                pnl = float(t.get("total_pnl_usd", 0.0))
+                net_pnl += pnl
+        if not has_trades or net_pnl >= 0:
+            return 0.0
+        return round(abs(net_pnl), 2)
+
     def can_open_new_trade(self) -> tuple[bool, str]:
         """
         Risk Governance Check:
         1. Max Concurrent Open Trades Guard (default: 3, env: MAX_CONCURRENT_TRADES)
         2. Daily Max Drawdown Hard-Stop Guard (default: $50, env: MAX_DAILY_LOSS_USD)
+        3. Weekly Max Drawdown Circuit Breaker (default: $150, env: MAX_WEEKLY_LOSS_USD)
         """
         self.max_concurrent_trades = int(os.getenv("MAX_CONCURRENT_TRADES", str(self.max_concurrent_trades)))
         self.max_daily_loss_usd = float(os.getenv("MAX_DAILY_LOSS_USD", str(self.max_daily_loss_usd)))
+        max_weekly_loss_usd = float(os.getenv("MAX_WEEKLY_LOSS_USD", "150.0"))
 
         open_count = len(self.state.get("open", {}))
         if open_count >= self.max_concurrent_trades:
@@ -286,6 +333,10 @@ class PaperBroker:
         today_loss = self.get_today_realized_loss_usd()
         if today_loss >= self.max_daily_loss_usd:
             return False, f"STATUS: DAILY_LOSS_LIMIT_REACHED (${today_loss:,.2f} >= max ${self.max_daily_loss_usd:,.2f})"
+
+        weekly_loss = self.get_weekly_realized_loss_usd()
+        if weekly_loss >= max_weekly_loss_usd:
+            return False, f"STATUS: WEEKLY_LOSS_LIMIT_REACHED (${weekly_loss:,.2f} >= max ${max_weekly_loss_usd:,.2f})"
 
         return True, "OK"
 
@@ -324,6 +375,9 @@ class PaperBroker:
             trade["current_r"] = 0.0
             self.state["open"][trade_id] = trade
             self._save()
+
+        # Institutional Audit Trail recording
+        record_trade_audit(trade)
         log.info("Paper trade %s APPROVED: %s %s @ %s", trade_id, trade["symbol"], trade["direction"], trade["entry_price"])
         return trade
 
@@ -421,23 +475,30 @@ class PaperBroker:
             is_long = pos.get("direction", "LONG").upper() == "LONG"
 
             pnl_final_step = rem_qty * (exit_price - entry if is_long else entry - exit_price)
-            total_pnl = round(float(pos.get("booked_pnl_usd", 0.0)) + pnl_final_step, 2)
-            total_r = round(total_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
+            gross_pnl = round(float(pos.get("booked_pnl_usd", 0.0)) + pnl_final_step, 2)
+            # 0.05% taker fee round-trip (entry + exit = 0.10%)
+            fee = round(total_qty * entry * 0.0005 * 2, 4)
+            slippage = round(abs(float(pos.get("slippage_usd", 0.0))) * total_qty, 4) if pos.get("slippage_usd") else round(total_qty * entry * 0.0002, 4)
+            net_pnl = round(gross_pnl - fee - slippage, 2)
+            total_r = round(net_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
 
             pos["closed_price"] = exit_price
             pos["closed_at"] = time.time()
             pos["closed_ts"] = datetime.now(timezone.utc).isoformat()
-            pos["total_pnl_usd"] = total_pnl
+            pos["gross_pnl_usd"] = gross_pnl
+            pos["fee_usd"] = fee
+            pos["net_pnl_usd"] = net_pnl
+            pos["total_pnl_usd"] = net_pnl
             pos["realized_r"] = total_r
             pos["exit_reason"] = reason
 
             self.state["closed"].append(pos)
             self.state["stats"]["total_trades"] += 1
-            self.state["stats"]["total_pnl_usd"] = round(self.state["stats"]["total_pnl_usd"] + total_pnl, 2)
+            self.state["stats"]["total_pnl_usd"] = round(self.state["stats"]["total_pnl_usd"] + net_pnl, 2)
             self.state["stats"]["total_realized_r"] = round(self.state["stats"]["total_realized_r"] + total_r, 2)
-            if total_pnl > 0.05:
+            if net_pnl > 0.05:
                 self.state["stats"]["wins"] += 1
-            elif total_pnl < -0.05:
+            elif net_pnl < -0.05:
                 self.state["stats"]["losses"] += 1
             else:
                 self.state["stats"]["breakevens"] += 1
@@ -445,14 +506,17 @@ class PaperBroker:
             self._save()
 
         elapsed = time.time() - float(pos.get("opened_at", time.time()))
-        icon = "🏆" if total_pnl > 0 else ("⚖️" if total_pnl == 0 else "🛑")
+        icon = "🏆" if net_pnl > 0 else ("⚖️" if net_pnl == 0 else "🛑")
         event = {
             "type": "EARLY_EXIT",
             "trade_id": trade_id,
             "symbol": pos.get("symbol"),
             "direction": pos.get("direction"),
             "exit_price": exit_price,
-            "total_pnl_usd": total_pnl,
+            "gross_pnl_usd": gross_pnl,
+            "fee_usd": fee,
+            "net_pnl_usd": net_pnl,
+            "total_pnl_usd": net_pnl,
             "realized_r": total_r,
             "exit_reason": reason,
             "trade_data": dict(pos),
@@ -460,11 +524,11 @@ class PaperBroker:
                 f"{icon} *PAPER TRADE CLOSED EARLY: {pos.get('symbol')} ({pos.get('direction')})*\n"
                 f"• Outcome / Reason: *{reason}*\n"
                 f"• Exit Price: `${exit_price:,.4f}` (Entry: `${entry:,.4f}`)\n"
-                f"• Realized P&L: `{'+$' if total_pnl>=0 else '-$'}{abs(total_pnl):,.2f}` ({total_r:+.2f}R)\n"
+                f"• Net Realized P&L: `{'+$' if net_pnl>=0 else '-$'}{abs(net_pnl):,.2f}` (Gross: `${gross_pnl:+,.2f}` | Fee: `${fee:.2f}`) ({total_r:+.2f}R)\n"
                 f"• Duration: `{int(elapsed // 60)} mins`"
             ),
         }
-        log.info("Paper position %s closed early @ %s. Reason: %s | PnL: %s", trade_id, exit_price, reason, total_pnl)
+        log.info("Paper position %s closed early @ %s. Reason: %s | PnL: %s", trade_id, exit_price, reason, net_pnl)
         return event
 
     def update_position_stop(self, trade_id: str, new_stop: float, stage: str = "AI_BE_SHIFT") -> Optional[Dict[str, Any]]:
@@ -581,26 +645,36 @@ class PaperBroker:
                     # Complete trade closure
                     rem_qty = float(pos.get("remaining_qty", total_qty))
                     pnl_final_step = rem_qty * (price - entry if is_long else entry - price)
-                    total_pnl = round(float(pos.get("booked_pnl_usd", 0.0)) + pnl_final_step, 2)
-                    total_r = round(total_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
+                    gross_pnl = round(float(pos.get("booked_pnl_usd", 0.0)) + pnl_final_step, 2)
+                    # 0.05% round-trip fee
+                    fee = round(total_qty * entry * 0.0005 * 2, 4)
+                    slippage = round(abs(float(pos.get("slippage_usd", 0.0))) * total_qty, 4) if pos.get("slippage_usd") else round(total_qty * entry * 0.0002, 4)
+                    net_pnl = round(gross_pnl - fee - slippage, 2)
+                    total_r = round(net_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
 
                     pos["closed_price"] = price
                     pos["closed_at"] = time.time()
                     pos["closed_ts"] = datetime.now(timezone.utc).isoformat()
-                    pos["total_pnl_usd"] = total_pnl
+                    pos["gross_pnl_usd"] = gross_pnl
+                    pos["fee_usd"] = fee
+                    pos["net_pnl_usd"] = net_pnl
+                    pos["total_pnl_usd"] = net_pnl
                     pos["realized_r"] = total_r
                     pos["exit_reason"] = check.get("description", event_type)
 
                     to_close.append((trade_id, pos))
 
-                    icon = "🏆" if total_pnl > 0 else ("⚖️" if total_pnl == 0 else "🛑")
+                    icon = "🏆" if net_pnl > 0 else ("⚖️" if net_pnl == 0 else "🛑")
                     events.append({
                         "type": event_type,
                         "trade_id": trade_id,
                         "symbol": sym,
                         "direction": pos["direction"],
                         "exit_price": price,
-                        "total_pnl_usd": total_pnl,
+                        "gross_pnl_usd": gross_pnl,
+                        "fee_usd": fee,
+                        "net_pnl_usd": net_pnl,
+                        "total_pnl_usd": net_pnl,
                         "realized_r": total_r,
                         "exit_reason": pos["exit_reason"],
                         "trade_data": dict(pos),
@@ -608,7 +682,7 @@ class PaperBroker:
                             f"{icon} *PAPER TRADE CLOSED: {sym} ({pos['direction']})*\n"
                             f"• Outcome: *{pos['exit_reason']}*\n"
                             f"• Exit Price: `${price:,.4f}` (Entry: `${entry:,.4f}`)\n"
-                            f"• Realized P&L: `{'+$' if total_pnl>=0 else '-$'}{abs(total_pnl):,.2f}` ({total_r:+.2f}R)\n"
+                            f"• Net Realized P&L: `{'+$' if net_pnl>=0 else '-$'}{abs(net_pnl):,.2f}` (Gross: `${gross_pnl:+,.2f}` | Fee: `${fee:.2f}`) ({total_r:+.2f}R)\n"
                             f"• Duration: `{int(elapsed // 60)} mins`"
                         ),
                     })
