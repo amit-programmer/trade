@@ -93,6 +93,8 @@ from engine_entry_watcher import check_micro_entry
 from engine_macro_filter import get_crypto_sentiment, check_macro_event_block
 from engine_trend import get_universal_trend, get_universal_trend_from_stream
 from engine_gold_strategy import validate_gold_trade_preconditions
+from engine_live_health import should_block_live, get_live_block_reason
+from engine_strategy_registry import get_active_strategy, is_symbol_tf_allowed_by_registry
 from engine_whale_tracker import get_whale_derivatives_data
 from engine_paper_broker import PAPER_BROKER, PaperBroker, record_trade_audit
 from engine_delta_broker import DELTA_BROKER, DeltaTestnetBroker
@@ -2832,6 +2834,19 @@ def validate_setup_guards(
     7. Bid-Ask Spread Guard (< 0.08%)
     8. Funding Rate Squeeze Gate
     """
+    # -1.5. Unified Strategy Registry Gate (strategies.json)
+    _reg_ok, _reg_reason, _ = is_symbol_tf_allowed_by_registry(setup.symbol, setup.timeframe)
+    if not _reg_ok:
+        state["alerted"][setup.key] = time.time()
+        return False, _reg_reason
+
+    # -1.2. Live Health Auto-Block Gate (last 20 live/paper trades)
+    if should_block_live(setup.symbol, setup.timeframe):
+        _lh_reason = get_live_block_reason(setup.symbol, setup.timeframe) or "Live health PF/fee guard triggered"
+        log.warning("🩺 LIVE_HEALTH_BLOCK (%s %s): %s", setup.symbol, setup.timeframe, _lh_reason)
+        state["alerted"][setup.key] = time.time()
+        return False, _lh_reason
+
     # -1. Per-Symbol Config & Directional Gate (config.json FINAL_CONFIG)
     _sym_cfg = load_symbol_config(setup.symbol, timeframe=setup.timeframe)
     if _sym_cfg:

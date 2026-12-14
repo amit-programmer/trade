@@ -1128,6 +1128,85 @@ def run_tuner_endpoint() -> Dict[str, Any]:
     return {"status": "SUCCESS", "adaptive_config": new_cfg, "log_row": row}
 
 
+@app.get("/api/strategies")
+def list_strategies_endpoint() -> Dict[str, Any]:
+    from engine_strategy_registry import list_strategies_with_live_stats
+    return {"strategies": list_strategies_with_live_stats()}
+
+
+@app.post("/api/strategies")
+async def create_strategy_endpoint(request: Request) -> Dict[str, Any]:
+    from engine_strategy_registry import add_strategy
+    payload = await request.json()
+    try:
+        strat = add_strategy(payload if isinstance(payload, dict) else {})
+        return {"status": "CREATED", "strategy": strat}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/strategies/{strategy_id}/toggle")
+def toggle_strategy_endpoint(strategy_id: str) -> Dict[str, Any]:
+    from engine_strategy_registry import get_strategy, set_strategy_status
+    existing = get_strategy(strategy_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"Strategy '{strategy_id}' not found")
+    next_status = "PAUSED" if str(existing.get("status", "")).upper() == "ACTIVE" else "ACTIVE"
+    updated = set_strategy_status(strategy_id, next_status)
+    return {"status": "UPDATED", "strategy": updated}
+
+
+@app.post("/api/strategies/{strategy_id}/backtest")
+async def backtest_strategy_endpoint(strategy_id: str, request: Request) -> Dict[str, Any]:
+    import subprocess
+    import sys
+    from engine_strategy_registry import get_strategy
+
+    strat = get_strategy(strategy_id)
+    if not strat:
+        raise HTTPException(status_code=404, detail=f"Strategy '{strategy_id}' not found")
+
+    body: Dict[str, Any] = {}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    pairs = strat.get("pairs") or ["ETHUSDT"]
+    tfs = strat.get("timeframes") or ["1h"]
+    symbol = str(body.get("symbol") or pairs[0]).upper()
+    timeframe = str(body.get("timeframe") or tfs[0]).lower()
+    days = int(body.get("days") or 30)
+
+    cmd = [
+        sys.executable,
+        "engine_backtester.py",
+        "--strategy",
+        str(strat["id"]),
+        "--symbol",
+        symbol,
+        "--timeframe",
+        timeframe,
+        "--days",
+        str(days),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd=str(Path(__file__).resolve().parent))
+        return {
+            "status": "OK" if proc.returncode == 0 else "ERROR",
+            "command": " ".join(cmd),
+            "output": (proc.stdout or "")[-4000:],
+            "error": (proc.stderr or "")[-1000:],
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "status": "TIMEOUT",
+            "command": " ".join(cmd),
+            "output": "Backtest took >60s. Run from CLI for longer lookbacks.",
+            "error": "",
+        }
+
+
 @app.websocket("/ws/terminal")
 async def websocket_terminal(websocket: WebSocket):
     await manager.connect(websocket)

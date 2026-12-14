@@ -877,11 +877,29 @@ def main() -> None:
     parser.add_argument("--daily-stop", type=float, default=50.0, help="Daily Stop Loss in USD (halts for day on hitting limit, Default: $50.0)")
     parser.add_argument("--weekly-stop", type=float, default=150.0, help="Weekly Stop Loss in USD (halts for week on hitting limit, Default: $150.0)")
     parser.add_argument("--max-daily-trades", type=int, default=None, help="Max trades per calendar day (Default: config.json or 2)")
+    parser.add_argument("--strategy", default=None, help="Strategy ID from strategies.json (e.g. SMC_CORE_V2, GOLD_INST)")
     parser.add_argument("--debug", action="store_true", default=False, help="Print debug diagnostics on sweeps, MSS, and OB counts")
     args = parser.parse_args()
 
     trend_filter = not args.no_trend_filter
     use_fvg = not args.no_fvg
+    strategy_obj = None
+    if args.strategy:
+        from engine_strategy_registry import get_strategy
+        strategy_obj = get_strategy(args.strategy)
+        if not strategy_obj:
+            print(f"❌ Strategy '{args.strategy}' strategies.json me nahi mili.")
+            return
+        print(f"📘 Using Strategy [{strategy_obj.get('id')}]: {strategy_obj.get('name')} (Status: {strategy_obj.get('status')})")
+        if "--min-rr" not in sys.argv and strategy_obj.get("min_rr") is not None:
+            args.min_rr = float(strategy_obj["min_rr"])
+        if not args.no_fvg and "use_fvg" in strategy_obj:
+            use_fvg = bool(strategy_obj["use_fvg"])
+        if not args.no_trend_filter and "trend_filter" in strategy_obj:
+            trend_filter = bool(strategy_obj["trend_filter"])
+        if "--symbol" not in sys.argv and "--symbols" not in sys.argv and strategy_obj.get("pairs"):
+            args.symbol = ",".join(strategy_obj["pairs"])
+
     symbols = [s.strip().upper() for s in args.symbol.split(",") if s.strip()]
     all_results: Dict[str, Dict[str, Any]] = {}
 
@@ -892,18 +910,30 @@ def main() -> None:
     for sym in symbols:
         sym = SYMBOL_MAP.get(sym, sym)
 
-        # Config-driven Timeframe & Symbol Locks
-        if sym == "SOLUSDT" and args.timeframe == "1h":
-            print("🚫 SOL 1h band hai, 15m chalao.")
-            continue
-        if sym in ("XRPUSDT", "DOGEUSDT") and args.timeframe == "15m":
-            print(f"🚫 {sym} 15m band hai, sirf 1h chalega - Fees bahut zyada hai.")
-            continue
+        if strategy_obj is not None:
+            strat_pairs = [str(p).upper() for p in strategy_obj.get("pairs", [])]
+            strat_tfs = [str(t).lower() for t in strategy_obj.get("timeframes", [])]
+            if strat_pairs and sym not in strat_pairs:
+                print(f"🚫 {sym} strategy {strategy_obj.get('id')} ke pairs me nahi hai.")
+                continue
+            if strat_tfs and args.timeframe.lower() not in strat_tfs:
+                print(f"🚫 {args.timeframe} strategy {strategy_obj.get('id')} ke timeframes ({','.join(strat_tfs)}) me nahi hai.")
+                continue
+        else:
+            # Config-driven Timeframe & Symbol Locks (when not testing a specific strategy)
+            if sym == "SOLUSDT" and args.timeframe == "1h":
+                print("🚫 SOL 1h band hai, 15m chalao.")
+                continue
+            if sym in ("XRPUSDT", "DOGEUSDT") and args.timeframe == "15m":
+                print(f"🚫 {sym} 15m band hai, sirf 1h chalega - Fees bahut zyada hai.")
+                continue
 
         sym_cfg = load_symbol_config(sym, timeframe=args.timeframe)
         cfg_max_daily = sym_cfg.get("max_trades_per_day", sym_cfg.get("max_per_day"))
-        if sym == "XAGUSDT" or cfg_max_daily == 0 or (
-            sym_cfg and not sym_cfg.get("long_enabled", True) and not sym_cfg.get("short_enabled", True)
+        if strategy_obj is None and (
+            sym == "XAGUSDT"
+            or cfg_max_daily == 0
+            or (sym_cfg and not sym_cfg.get("long_enabled", True) and not sym_cfg.get("short_enabled", True))
         ):
             print(f"🚫 {sym} config.json me BAND hai (0 trades allowed).")
             continue
