@@ -377,6 +377,12 @@
                     <span>[F] KILL SWITCH</span>
                 </button>
 
+                <!-- Strategies Quick Jump Button -->
+                <button onclick="scrollToStrategies()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 flex items-center gap-1.5" title="Jump to Strategy Engine">
+                    <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                    <span>STRATEGIES</span>
+                </button>
+
                 <!-- Google Sheets Link -->
                 <a id="sheet-link-btn" href="#" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-surface-2 text-foreground border border-border hover:bg-accent flex items-center gap-1.5">
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -2540,9 +2546,21 @@
             renderStrategies(cachedStrategies);
         }
 
+        function scrollToStrategies() {
+            const el = document.getElementById('strategy-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         async function fetchStrategies() {
             try {
                 const res = await fetch('/api/strategies');
+                if (!res.ok) {
+                    const grid = document.getElementById('strategies-grid');
+                    if (grid) {
+                        grid.innerHTML = `<div class="col-span-full py-4 px-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono">⚠️ /api/strategies returned ${res.status}. Please restart the server (python run_all.py / server.py) to load the new Strategy API routes.</div>`;
+                    }
+                    return;
+                }
                 const data = await res.json();
                 cachedStrategies = data.strategies || [];
                 renderStrategies(cachedStrategies);
