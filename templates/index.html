@@ -929,6 +929,48 @@
 
         </section>
 
+        <!-- 4.5. Unified Strategy Section (shadcn Card + Magic UI MagicCard & Border Beam) -->
+        <section id="strategy-section" class="bg-card rounded-xl border border-border shadow-elevation-1 magic-border-beam p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between flex-wrap gap-2 border-b border-border pb-3">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <div class="size-8 rounded-lg bg-primary/10 border border-primary/25 flex items-center justify-center text-primary">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm font-bold tracking-wide uppercase text-foreground">STRATEGY ENGINE (LIVE + BACKTEST)</h2>
+                            <span id="dock-strat-count" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-primary/10 text-primary border border-primary/25">0/0 ACTIVE</span>
+                        </div>
+                        <p class="text-[11px] text-muted-foreground">Same strategies.json rules run in both Live Bot &amp; Backtester — toggle Live ON/OFF or add your own strategy.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="flex items-center gap-1 bg-surface-2 p-1 rounded-lg border border-border text-[11px] font-mono">
+                        <button id="strat-filter-ALL" onclick="setStrategyFilter('ALL')" class="px-2.5 py-1 rounded-md bg-primary text-primary-foreground font-semibold transition">ALL</button>
+                        <button id="strat-filter-ACTIVE" onclick="setStrategyFilter('ACTIVE')" class="px-2.5 py-1 rounded-md text-muted-foreground hover:text-foreground transition">ACTIVE</button>
+                        <button id="strat-filter-PAUSED" onclick="setStrategyFilter('PAUSED')" class="px-2.5 py-1 rounded-md text-muted-foreground hover:text-foreground transition">PAUSED</button>
+                    </div>
+                    <button onclick="openAddStrategyModal()" class="magic-shimmer px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 transition flex items-center gap-1.5 shadow-sm">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Add New Strategy</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="strategies-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                <div class="col-span-full py-6 text-center text-xs font-mono text-muted-foreground">Loading strategies from strategies.json...</div>
+            </div>
+
+            <div id="strategy-backtest-output-wrap" class="hidden bg-slate-950 text-slate-200 p-3 rounded-lg border border-border text-xs font-mono">
+                <div class="flex items-center justify-between mb-1.5 text-[11px] text-emerald-400">
+                    <span id="strategy-backtest-cmd">Backtest Output</span>
+                    <button onclick="document.getElementById('strategy-backtest-output-wrap').classList.add('hidden')" class="text-slate-400 hover:text-white">✕</button>
+                </div>
+                <pre id="strategy-backtest-output" class="max-h-52 overflow-y-auto whitespace-pre-wrap text-[11px] text-slate-300"></pre>
+            </div>
+        </section>
+
         <!-- 5. Bottom Multi-Tab Workspace (shadcn Tabs + Border Beam) -->
         <section class="bg-card rounded-xl border border-border shadow-elevation-1 magic-border-beam overflow-hidden">
             
@@ -952,11 +994,6 @@
                     <button id="tab-btn-terminal" onclick="switchDockTab('terminal')" class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center space-x-1.5">
                         <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
                         <span>LIVE TERMINAL LOGS</span>
-                    </button>
-                    <button id="tab-btn-strategies" onclick="switchDockTab('strategies')" class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center space-x-1.5">
-                        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                        <span>STRATEGIES</span>
-                        <span id="dock-strat-count" class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">0</span>
                     </button>
                 </div>
 
@@ -1093,46 +1130,6 @@
 
                 <div id="terminal-box" class="h-64 overflow-y-auto bg-slate-950 text-slate-200 p-3 rounded-lg font-mono text-xs flex flex-col gap-1 border border-border mono-num">
                     <div class="text-slate-500">[SYSTEM] Terminal initialized. Subscribing to live WebSocket telemetry stream...</div>
-                </div>
-            </div>
-
-            <!-- Tab Content 5: Unified Strategy Registry (Live + Backtest) -->
-            <div id="tab-pane-strategies" class="hidden p-3 flex flex-col gap-3">
-                <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-border">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="layers" class="w-4 h-4 text-primary"></i>
-                        <span class="text-xs font-mono font-bold text-foreground uppercase tracking-wider">UNIFIED STRATEGY REGISTRY (LIVE + BACKTEST)</span>
-                    </div>
-                    <button onclick="openAddStrategyModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 transition flex items-center gap-1.5 shadow-sm">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                        <span>Add New Strategy</span>
-                    </button>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead>
-                            <tr class="border-b border-border text-[10px] font-mono uppercase text-muted-foreground">
-                                <th class="py-2 px-2">Strategy Name</th>
-                                <th class="py-2 px-2">Pairs</th>
-                                <th class="py-2 px-2">TF</th>
-                                <th class="py-2 px-2">Live Win / PF</th>
-                                <th class="py-2 px-2">Status</th>
-                                <th class="py-2 px-2 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="strategies-table-body" class="divide-y divide-border/60 font-mono">
-                            <tr><td colspan="6" class="py-4 text-center text-muted-foreground">Loading strategies...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div id="strategy-backtest-output-wrap" class="hidden bg-slate-950 text-slate-200 p-3 rounded-lg border border-border text-xs font-mono">
-                    <div class="flex items-center justify-between mb-1.5 text-[11px] text-emerald-400">
-                        <span id="strategy-backtest-cmd">Backtest Output</span>
-                        <button onclick="document.getElementById('strategy-backtest-output-wrap').classList.add('hidden')" class="text-slate-400 hover:text-white">✕</button>
-                    </div>
-                    <pre id="strategy-backtest-output" class="max-h-48 overflow-y-auto whitespace-pre-wrap text-[11px] text-slate-300"></pre>
                 </div>
             </div>
 
@@ -1825,7 +1822,7 @@
 
         // --- Bottom Dock Tab Switcher ---
         function switchDockTab(tabId) {
-            const tabs = ['positions', 'approvals', 'whales', 'terminal', 'strategies'];
+            const tabs = ['positions', 'approvals', 'whales', 'terminal'];
             tabs.forEach(t => {
                 const btn = document.getElementById(`tab-btn-${t}`);
                 const pane = document.getElementById(`tab-pane-${t}`);
@@ -2528,34 +2525,55 @@
 
         // --- DOM Initialization ---
         // --- Unified Strategy Registry UI ---
+        let cachedStrategies = [];
+        let activeStrategyFilter = 'ALL';
+
+        function setStrategyFilter(filter) {
+            activeStrategyFilter = filter;
+            ['ALL', 'ACTIVE', 'PAUSED'].forEach(f => {
+                const btn = document.getElementById(`strat-filter-${f}`);
+                if (!btn) return;
+                btn.className = (f === filter)
+                    ? 'px-2.5 py-1 rounded-md bg-primary text-primary-foreground font-semibold transition'
+                    : 'px-2.5 py-1 rounded-md text-muted-foreground hover:text-foreground transition';
+            });
+            renderStrategies(cachedStrategies);
+        }
+
         async function fetchStrategies() {
             try {
                 const res = await fetch('/api/strategies');
                 const data = await res.json();
-                renderStrategies(data.strategies || []);
+                cachedStrategies = data.strategies || [];
+                renderStrategies(cachedStrategies);
             } catch (e) {
                 console.error('Failed to fetch strategies:', e);
             }
         }
 
         function renderStrategies(strategies) {
-            const tbody = document.getElementById('strategies-table-body');
+            const grid = document.getElementById('strategies-grid');
             const badge = document.getElementById('dock-strat-count');
             if (badge) {
-                const activeCount = strategies.filter(s => s.status === 'ACTIVE').length;
-                badge.innerText = `${activeCount}/${strategies.length}`;
+                const activeCount = strategies.filter(s => String(s.status || '').toUpperCase() === 'ACTIVE').length;
+                badge.innerText = `${activeCount}/${strategies.length} ACTIVE`;
             }
-            if (!tbody) return;
-            if (!strategies.length) {
-                tbody.innerHTML = '<tr><td colspan="6" class="py-4 text-center text-muted-foreground">No strategies found in strategies.json</td></tr>';
+            if (!grid) return;
+            const filtered = strategies.filter(s => {
+                if (activeStrategyFilter === 'ALL') return true;
+                return String(s.status || '').toUpperCase() === activeStrategyFilter;
+            });
+            if (!filtered.length) {
+                grid.innerHTML = `<div class="col-span-full py-6 text-center text-xs font-mono text-muted-foreground">No ${activeStrategyFilter !== 'ALL' ? activeStrategyFilter : ''} strategies found.</div>`;
                 return;
             }
-            tbody.innerHTML = strategies.map(s => {
+            grid.innerHTML = filtered.map(s => {
                 const isActive = String(s.status || '').toUpperCase() === 'ACTIVE';
                 const statusBadge = isActive
-                    ? '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">ACTIVE</span>'
-                    : '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">PAUSED</span>';
-                const pairs = (s.pairs || []).map(p => p.replace('USDT', '')).join(', ') || '-';
+                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">ACTIVE</span>'
+                    : '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">PAUSED</span>';
+                const marketBadge = `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-surface-2 text-muted-foreground border border-border">${s.market || 'Crypto'}</span>`;
+                const pairs = (s.pairs || []).map(p => `<span class="px-1.5 py-0.5 rounded bg-surface-2 border border-border text-[10px] font-mono text-foreground">${p.replace('USDT', '')}</span>`).join('');
                 const tfs = (s.timeframes || []).join(', ') || '-';
                 const wr = (s.live_win_rate !== undefined && s.live_win_rate !== null) ? `${Number(s.live_win_rate).toFixed(1)}%` : '-';
                 const pf = (s.live_pf !== undefined && s.live_pf !== null) ? Number(s.live_pf).toFixed(2) : '-';
@@ -2564,22 +2582,44 @@
                     ? 'bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25'
                     : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25';
                 return `
-                    <tr class="hover:bg-surface-1/60 transition">
-                        <td class="py-2.5 px-2">
-                            <div class="font-semibold text-foreground">${s.name}</div>
-                            <div class="text-[10px] text-muted-foreground max-w-xs truncate" title="${(s.description || '').replace(/"/g, '&quot;')}">${s.description || s.id}</div>
-                        </td>
-                        <td class="py-2.5 px-2 text-foreground">${pairs}</td>
-                        <td class="py-2.5 px-2 text-muted-foreground">${tfs}</td>
-                        <td class="py-2.5 px-2 text-foreground">${wr} / ${pf}</td>
-                        <td class="py-2.5 px-2">${statusBadge}</td>
-                        <td class="py-2.5 px-2 text-right space-x-1.5 whitespace-nowrap">
-                            <button onclick="runStrategyBacktest('${s.id}')" class="px-2 py-1 rounded text-[10px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 transition">Backtest</button>
-                            <button onclick="toggleStrategyStatus('${s.id}')" class="px-2 py-1 rounded text-[10px] font-semibold border transition ${toggleCls}">${toggleLabel}</button>
-                        </td>
-                    </tr>
+                    <div class="magic-card bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col justify-between gap-3 transition hover:border-primary/40">
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-foreground truncate" title="${s.name}">${s.name}</div>
+                                    <div class="text-[10px] font-mono text-muted-foreground">${s.id}</div>
+                                </div>
+                                ${statusBadge}
+                            </div>
+                            <p class="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">${s.description || 'Unified strategy rule'}</p>
+                            <div class="flex items-center flex-wrap gap-1">
+                                ${marketBadge}
+                                ${pairs}
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2 pt-2 border-t border-border/70">
+                            <div class="flex items-center justify-between text-[11px] font-mono mono-num">
+                                <span class="text-muted-foreground">TF: <span class="text-foreground font-semibold">${tfs}</span></span>
+                                <span class="text-muted-foreground">Win/PF: <span class="text-foreground font-semibold">${wr} / ${pf}</span></span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="runStrategyBacktest('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition">Backtest</button>
+                                <button onclick="toggleStrategyStatus('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition ${toggleCls}">${toggleLabel}</button>
+                            </div>
+                        </div>
+                    </div>
                 `;
             }).join('');
+
+            if (window.lucide) window.lucide.createIcons();
+            grid.querySelectorAll('.magic-card').forEach(card => {
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+                    card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+                });
+            });
         }
 
         async function toggleStrategyStatus(strategyId) {
