@@ -16,7 +16,13 @@
     "trend_filter": true,
     "status": "ACTIVE",
     "live_win_rate": 63.2,
-    "live_pf": 2.33
+    "live_pf": 2.33,
+    "hinglish_guide": [
+      "1. Trend Check: Sabse pehle Daily aur 4h dono timeframe par 50-EMA check hota hai. Jab dono BULLISH hon tabhi LONG, aur jab dono BEARISH hon tabhi SHORT liya jata hai. Agar dono alag bolein (RANGE), to trade skip hota hai.",
+      "2. Liquidity Sweep + MSS: Price jab pichle swing High/Low ka liquidity sweep karke wapas palat-ta hai aur Market Structure Shift (MSS) deta hai, tab setup active hota hai.",
+      "3. OB + FVG Entry: Order Block (OB) ke saath Fair Value Gap (FVG) ya strong displacement confirm hone par hi retest entry li jaati hai.",
+      "4. Exit & Capital Protection: TP1 (1R) par 50% profit book karke SL Breakeven par aa jata hai, aur TP2 (2R) par full close. Din me max 2 trades, Daily Stop -$50, aur Weekly Stop -$150 laga hai."
+    ]
   },
   {
     "id": "XRP_DOGE_SHORT",
@@ -35,7 +41,13 @@
     "trend_filter": true,
     "status": "ACTIVE",
     "live_win_rate": 57.2,
-    "live_pf": 1.95
+    "live_pf": 1.95,
+    "hinglish_guide": [
+      "1. Sirf SHORT Direction: XRP aur DOGE 6 mahine se downtrend me hain aur backtest me LONG 0% win tha, isliye config se LONG band hai — bot sirf SHORT setups lega.",
+      "2. Sirf 1h Timeframe: 15m par fees profit se zyada ja rahi thi, isliye 15m band karke sirf 1h par clean setups pick kiye jaate hain.",
+      "3. Entry Logic: Jab price upar ka high sweep kare, neeche MSS de, aur Bearish OB + FVG zone par retest kare tab SHORT entry trigger hoti hai.",
+      "4. Exit & Risk: SL OB ke upar rehta hai, TP1 par 50% book + SL Breakeven, TP2 par full exit. Max 2 trades/day aur Daily Stop -$50."
+    ]
   },
   {
     "id": "SOL_15M_SMC",
@@ -54,7 +66,13 @@
     "trend_filter": true,
     "status": "PAUSED",
     "live_win_rate": 42.7,
-    "live_pf": 1.09
+    "live_pf": 1.09,
+    "hinglish_guide": [
+      "1. Abhi PAUSED Kyun Hai: SOL 15m par recent market choppy/range hone se fees $189+ ho gayi aur Drawdown 31.65% tak gaya, isliye safety ke liye isko PAUSED rakha hai.",
+      "2. 1h Band Kyun Hai: SOL 1h par Order Blocks bahut bade bante hain jisse SL door aur loss bada hota hai, isliye SOL ke liye sirf 15m allowed hai.",
+      "3. Kaise Kaam Karta Hai (Active hone par): Daily + 4h trend agree hone par 15m Sweep -> MSS -> OB + FVG par max 1 trade/day leta hai.",
+      "4. Kab Unpause Karein: Backtest ya live health me jab PF 1.5+ aur Drawdown control me dikhe, tab 'Live ON' button se isko wapas active kar sakte ho."
+    ]
   },
   {
     "id": "GOLD_INST",
@@ -73,7 +91,13 @@
     "trend_filter": true,
     "status": "ACTIVE",
     "live_win_rate": 50.0,
-    "live_pf": 1.25
+    "live_pf": 1.25,
+    "hinglish_guide": [
+      "1. London + NY Session Only: Gold Asian session (subah) me dead rehta hai, isliye bot sirf 1:30 PM se 11:30 PM IST ke beech hi trade leta hai.",
+      "2. Daily Trend + DXY Check: Daily 50-EMA ke saath US Dollar Index (DXY) check hota hai — agar DXY strong upar ja raha hai to Gold LONG fake maan kar block kar diya jata hai.",
+      "3. Macro News Shield: NFP, CPI, ya FOMC jaisi high-impact news se 30 min pehle aur baad me Gold trading automatic block rehti hai.",
+      "4. Wide SL & High RR: Gold 1h par 1.5x ATR SL aur kam se kam 2.5R target ke saath din me max 1 high-conviction trade leta hai."
+    ]
   },
   {
     "id": "XAG_SILVER",
@@ -92,6 +116,12 @@
     "trend_filter": true,
     "status": "PAUSED",
     "live_win_rate": 0.0,
-    "live_pf": 0.0
+    "live_pf": 0.0,
+    "hinglish_guide": [
+      "1. Abhi PAUSED Kyun Hai: Silver (XAGUSDT) ka spread aur volatility Gold se 2x zyada hai aur historical sample kam hai, isliye abhi live execution band hai.",
+      "2. Risk Half Rakha Hai: Silver me $20 ki jagah $10 risk aur 2.0x ATR wide SL rakha gaya hai taaki sudden spike par SL hit na ho.",
+      "3. Entry & Session: Gold ki tarah sirf London/NY session (1:30 PM - 11:30 PM IST) me 1h par Daily 50-EMA + DXY confirm karke trade karta hai.",
+      "4. Target: Fees aur spread cover karne ke liye minimum 3.0R target set hai."
+    ]
   }
 ]

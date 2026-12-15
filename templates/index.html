@@ -1144,6 +1144,73 @@
     </main>
 
     <!-- Hotkeys Help Modal Dialog (shadcn Dialog) -->
+    <!-- Strategy Detail Modal Dialog (Hinglish Explanation + Rules) -->
+    <div id="strategy-detail-modal" onclick="if(event.target===this) closeStrategyDetailModal()" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-popover text-popover-foreground border border-border rounded-2xl max-w-2xl w-full p-5 flex flex-col gap-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-3 border-b border-border pb-3">
+                <div class="flex flex-col gap-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 id="sd-title" class="text-base font-bold text-foreground">Strategy Name</h3>
+                        <span id="sd-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold">ACTIVE</span>
+                        <span id="sd-market-badge" class="px-2 py-0.5 rounded text-[10px] font-mono bg-surface-2 text-muted-foreground border border-border">Crypto</span>
+                    </div>
+                    <div id="sd-id" class="text-[11px] font-mono text-muted-foreground">ID</div>
+                </div>
+                <button onclick="closeStrategyDetailModal()" class="text-muted-foreground hover:text-foreground text-sm px-2 py-1">✕</button>
+            </div>
+
+            <div class="bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col gap-2">
+                <div class="text-xs font-mono font-bold text-primary uppercase flex items-center gap-1.5">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                    <span>KAISE KAAM KARTI HAI? (HINGLISH EXPLANATION)</span>
+                </div>
+                <p id="sd-desc" class="text-xs text-foreground leading-relaxed"></p>
+                <div id="sd-hinglish-steps" class="flex flex-col gap-2 pt-1 text-xs text-muted-foreground leading-relaxed"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Pairs &amp; Timeframes</div>
+                    <div id="sd-pairs-tfs" class="font-mono font-semibold text-foreground mt-0.5">-</div>
+                </div>
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Live Win Rate / Profit Factor</div>
+                    <div id="sd-stats" class="font-mono font-semibold text-emerald-400 mt-0.5">-</div>
+                </div>
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Entry Rule</div>
+                    <div id="sd-entry" class="text-foreground mt-0.5">-</div>
+                </div>
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Trend Filter</div>
+                    <div id="sd-trend" class="text-foreground mt-0.5">-</div>
+                </div>
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Exit &amp; Target</div>
+                    <div id="sd-exit" class="text-foreground mt-0.5">-</div>
+                </div>
+                <div class="bg-surface-1 p-2.5 rounded-lg border border-border">
+                    <div class="text-[10px] font-mono text-muted-foreground uppercase">Risk &amp; Guards</div>
+                    <div id="sd-risk" class="text-foreground mt-0.5">-</div>
+                </div>
+            </div>
+
+            <div class="bg-surface-1 p-2.5 rounded-lg border border-border text-xs">
+                <div class="text-[10px] font-mono text-muted-foreground uppercase">Active Filters &amp; Blocks</div>
+                <div id="sd-filters" class="text-foreground mt-0.5">-</div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-border flex-wrap">
+                <span class="text-[11px] font-mono text-muted-foreground">Live Bot + Backtester dono isi rule ko follow karte hain</span>
+                <div class="flex items-center gap-2">
+                    <button id="sd-backtest-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition">Run Backtest</button>
+                    <button id="sd-toggle-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition">Toggle Live</button>
+                    <button onclick="closeStrategyDetailModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 text-foreground border border-border hover:bg-accent">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Add New Strategy Modal Dialog -->
     <div id="add-strategy-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
         <div class="bg-popover text-popover-foreground border border-border rounded-2xl max-w-lg w-full p-5 flex flex-col gap-3.5 shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -2532,11 +2599,82 @@
         // --- DOM Initialization ---
         // --- Unified Strategy Registry UI ---
         const DEFAULT_STRATEGIES_FALLBACK = [
-            { id: 'SMC_CORE_V2', name: 'SMC Core V2 (ETH / BTC)', description: 'Sweep -> MSS -> OB + FVG entry with Daily + 4h 50-EMA consensus.', market: 'Crypto', pairs: ['ETHUSDT', 'BTCUSDT'], timeframes: ['1h', '15m'], live_win_rate: 63.2, live_pf: 2.33, status: 'ACTIVE' },
-            { id: 'XRP_DOGE_SHORT', name: 'XRP / DOGE 1h Short-Only', description: 'Bearish HTF structure par sirf SHORT trades. LONG blocked.', market: 'Crypto', pairs: ['XRPUSDT', 'DOGEUSDT'], timeframes: ['1h'], live_win_rate: 57.2, live_pf: 1.95, status: 'ACTIVE' },
-            { id: 'SOL_15M_SMC', name: 'SOL 15m SMC (Auto-Paused)', description: 'Choppy range drawdown ke kaaran PAUSED jab tak live PF 1.5+ na ho.', market: 'Crypto', pairs: ['SOLUSDT'], timeframes: ['15m'], live_win_rate: 42.7, live_pf: 1.09, status: 'PAUSED' },
-            { id: 'GOLD_INST', name: 'Gold Institutional 1h', description: 'London/NY session + DXY confirm on 1h. Asian session blocked.', market: 'Commodity', pairs: ['XAUTUSDT', 'PAXGUSDT'], timeframes: ['1h'], live_win_rate: 50.0, live_pf: 1.25, status: 'ACTIVE' },
-            { id: 'XAG_SILVER', name: 'XAG Silver 1h (Paused)', description: 'High spread & low sample; currently PAUSED.', market: 'Commodity', pairs: ['XAGUSDT'], timeframes: ['1h'], live_win_rate: 0.0, live_pf: 0.0, status: 'PAUSED' }
+            {
+                id: 'SMC_CORE_V2', name: 'SMC Core V2 (ETH / BTC)',
+                description: 'Sweep -> MSS -> OB + FVG entry with Daily + 4h 50-EMA consensus.',
+                market: 'Crypto', pairs: ['ETHUSDT', 'BTCUSDT'], timeframes: ['1h', '15m'],
+                entry: 'Sweep -> MSS -> OB Retest + FVG Confirm', trend: 'Daily + 4h 50-EMA Consensus',
+                exit: 'TP1 1R (50% + BE), TP2 2R, SL OB ke neeche',
+                filters: 'Trend Daily+4h agree, Spread < 0.08%, Live Health Auto-Pause',
+                risk: '20$ per trade, Max 2/day, Daily Stop -50$, Weekly Stop -150$',
+                min_rr: 1.5, live_win_rate: 63.2, live_pf: 2.33, status: 'ACTIVE',
+                hinglish_guide: [
+                    '1. Trend Check: Daily aur 4h dono 50-EMA agree hon tabhi trade milta hai; RANGE me skip hota hai.',
+                    '2. Liquidity Sweep + MSS: High/Low sweep ke baad Market Structure Shift confirm hota hai.',
+                    '3. OB + FVG Entry: Order Block + FVG/Displacement retest par hi entry hoti hai.',
+                    '4. Exit & Risk: TP1 (1R) par 50% close + SL Breakeven, TP2 (2R) par full close. Daily Stop -$50.'
+                ]
+            },
+            {
+                id: 'XRP_DOGE_SHORT', name: 'XRP / DOGE 1h Short-Only',
+                description: 'Bearish HTF structure par sirf SHORT trades. LONG blocked.',
+                market: 'Crypto', pairs: ['XRPUSDT', 'DOGEUSDT'], timeframes: ['1h'],
+                entry: 'Sweep -> MSS -> OB Retest + FVG Confirm (Short-Only)', trend: 'Daily + 4h 50-EMA Bearish Consensus',
+                exit: 'TP1 1R (50% + BE), TP2 2R, SL OB ke upar',
+                filters: 'LONG Disabled, 15m Blocked (high fees), Spread < 0.08%',
+                risk: '20$ per trade, Max 2/day, Daily Stop -50$',
+                min_rr: 1.5, live_win_rate: 57.2, live_pf: 1.95, status: 'ACTIVE',
+                hinglish_guide: [
+                    '1. Sirf SHORT Direction: XRP aur DOGE me LONG 0% win tha, isliye LONG blocked hai aur sirf SHORT chalta hai.',
+                    '2. Sirf 1h Timeframe: 15m par fees zyada thi isliye sirf 1h par high-quality setups liye jaate hain.',
+                    '3. Entry Logic: High sweep + bearish MSS + OB/FVG retest par SHORT trigger hota hai.',
+                    '4. Exit & Risk: TP1 par 50% profit + BE, TP2 par full close. Max 2 trades/day.'
+                ]
+            },
+            {
+                id: 'SOL_15M_SMC', name: 'SOL 15m SMC (Auto-Paused)',
+                description: 'Choppy range drawdown ke kaaran PAUSED jab tak live PF 1.5+ na ho.',
+                market: 'Crypto', pairs: ['SOLUSDT'], timeframes: ['15m'],
+                entry: 'Sweep -> MSS -> OB Retest + FVG Confirm', trend: 'Daily + 4h 50-EMA Consensus',
+                exit: 'TP1 1R (50% + BE), TP2 2R, SL OB ke neeche',
+                filters: 'Paused due to choppy range drawdown; 1h blocked',
+                risk: '20$ per trade, Max 1/day',
+                min_rr: 1.5, live_win_rate: 42.7, live_pf: 1.09, status: 'PAUSED',
+                hinglish_guide: [
+                    '1. Abhi PAUSED Kyun Hai: SOL 15m par choppy range me Drawdown 31.65% gaya, isliye safety ke liye paused hai.',
+                    '2. 1h Band Kyun Hai: SOL 1h par OB bahut bade bante hain jisse SL door hota hai.',
+                    '3. Kab Unpause Karein: Backtest ya live health me PF 1.5+ aane par Live ON kar sakte ho.'
+                ]
+            },
+            {
+                id: 'GOLD_INST', name: 'Gold Institutional 1h',
+                description: 'London/NY session + DXY confirm on 1h. Asian session blocked.',
+                market: 'Commodity', pairs: ['XAUTUSDT', 'PAXGUSDT'], timeframes: ['1h'],
+                entry: 'Sweep -> MSS -> OB, DXY Confirm', trend: 'Daily 50-EMA + DXY Inverse Check',
+                exit: 'TP2 2.5R, SL 1.5x ATR, Max 1/day',
+                filters: 'Session 13:00-23:30 IST, Spread < 0.12%, News +-30m block',
+                risk: '20$ per trade, Max 1/day',
+                min_rr: 2.5, live_win_rate: 50.0, live_pf: 1.25, status: 'ACTIVE',
+                hinglish_guide: [
+                    '1. London + NY Session Only: Sirf 1:30 PM - 11:30 PM IST me trade; Asian session dead hone ke kaaran blocked hai.',
+                    '2. Daily Trend + DXY: Daily 50-EMA aur US Dollar (DXY) ke opposite confirmation ke bina trade nahi leta.',
+                    '3. News Shield: NFP/CPI/FOMC se +-30 min pehle/baad block rehta hai.'
+                ]
+            },
+            {
+                id: 'XAG_SILVER', name: 'XAG Silver 1h (Paused)',
+                description: 'High spread & low sample; currently PAUSED.',
+                market: 'Commodity', pairs: ['XAGUSDT'], timeframes: ['1h'],
+                entry: 'Sweep -> MSS -> OB, DXY Confirm', trend: 'Daily 50-EMA + DXY Inverse Check',
+                exit: 'TP2 3.0R, SL 2.0x ATR, Max 1/day',
+                filters: 'Session 13:00-23:30 IST, Spread < 0.15%',
+                risk: '10$ per trade, Max 0/day (Paused)',
+                min_rr: 3.0, live_win_rate: 0.0, live_pf: 0.0, status: 'PAUSED',
+                hinglish_guide: [
+                    '1. Abhi PAUSED Kyun Hai: Silver ka spread aur volatility Gold se 2x zyada hai.',
+                    '2. Risk & Target: $10 risk, 2.0x ATR wide SL, aur 3.0R target set hai.'
+                ]
+            }
         ];
         let cachedStrategies = [...DEFAULT_STRATEGIES_FALLBACK];
         let activeStrategyFilter = 'ALL';
@@ -2607,12 +2745,12 @@
                     ? 'bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25'
                     : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25';
                 return `
-                    <div class="magic-card bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col justify-between gap-3 transition hover:border-primary/40">
+                    <div onclick="openStrategyDetail('${s.id}')" class="magic-card cursor-pointer bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col justify-between gap-3 transition hover:border-primary/50" title="Click karke poori Hinglish details dekhein">
                         <div class="flex flex-col gap-2">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-foreground truncate" title="${s.name}">${s.name}</div>
-                                    <div class="text-[10px] font-mono text-muted-foreground">${s.id}</div>
+                                    <div class="text-[10px] font-mono text-muted-foreground">${s.id} · Click for Hinglish guide</div>
                                 </div>
                                 ${statusBadge}
                             </div>
@@ -2629,8 +2767,8 @@
                                 <span class="text-muted-foreground">Win/PF: <span class="text-foreground font-semibold">${wr} / ${pf}</span></span>
                             </div>
                             <div class="flex items-center gap-2">
-                                <button onclick="runStrategyBacktest('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition">Backtest</button>
-                                <button onclick="toggleStrategyStatus('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition ${toggleCls}">${toggleLabel}</button>
+                                <button onclick="event.stopPropagation(); runStrategyBacktest('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition">Backtest</button>
+                                <button onclick="event.stopPropagation(); toggleStrategyStatus('${s.id}')" class="flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition ${toggleCls}">${toggleLabel}</button>
                             </div>
                         </div>
                     </div>
@@ -2645,6 +2783,60 @@
                     card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
                 });
             });
+        }
+
+        function openStrategyDetail(strategyId) {
+            const s = cachedStrategies.find(item => String(item.id).toUpperCase() === String(strategyId).toUpperCase());
+            if (!s) return;
+            const isActive = String(s.status || '').toUpperCase() === 'ACTIVE';
+            document.getElementById('sd-title').innerText = s.name || s.id;
+            document.getElementById('sd-id').innerText = `Strategy ID: ${s.id} · Min RR: ${s.min_rr || 1.5}R`;
+            document.getElementById('sd-market-badge').innerText = s.market || 'Crypto';
+            const sb = document.getElementById('sd-status-badge');
+            sb.innerText = isActive ? 'ACTIVE' : 'PAUSED';
+            sb.className = isActive
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30';
+
+            document.getElementById('sd-desc').innerText = s.description || 'Unified Live + Backtest strategy.';
+            const steps = Array.isArray(s.hinglish_guide) && s.hinglish_guide.length ? s.hinglish_guide : [
+                `1. Trend Check: ${s.trend || 'Daily + 4h 50-EMA Consensus'} ke hisaab se market direction decide hoti hai.`,
+                `2. Entry Trigger: ${s.entry || 'Sweep -> MSS -> OB + FVG'} pattern confirm hone par trade trigger hota hai.`,
+                `3. Exit & Target: ${s.exit || 'TP1 1R (50% + BE), TP2 2R'} follow karta hai.`,
+                `4. Risk & Guards: ${s.risk || '20$ per trade, Max 2/day, Daily Stop -50$'}.`
+            ];
+            document.getElementById('sd-hinglish-steps').innerHTML = steps.map(step =>
+                `<div class="p-2 rounded-lg bg-surface-2/70 border border-border/70 text-foreground/90">${step}</div>`
+            ).join('');
+
+            document.getElementById('sd-pairs-tfs').innerText = `${(s.pairs || []).join(', ')}  |  TF: ${(s.timeframes || []).join(', ')}`;
+            const wr = s.live_win_rate !== undefined ? `${Number(s.live_win_rate).toFixed(1)}%` : '-';
+            const pf = s.live_pf !== undefined ? Number(s.live_pf).toFixed(2) : '-';
+            document.getElementById('sd-stats').innerText = `Win Rate: ${wr}  |  PF: ${pf}`;
+            document.getElementById('sd-entry').innerText = s.entry || '-';
+            document.getElementById('sd-trend').innerText = s.trend || '-';
+            document.getElementById('sd-exit').innerText = s.exit || '-';
+            document.getElementById('sd-risk').innerText = s.risk || '-';
+            document.getElementById('sd-filters').innerText = s.filters || '-';
+
+            const btBtn = document.getElementById('sd-backtest-btn');
+            btBtn.onclick = () => { closeStrategyDetailModal(); runStrategyBacktest(s.id); };
+
+            const tgBtn = document.getElementById('sd-toggle-btn');
+            tgBtn.innerText = isActive ? 'Live OFF (Pause)' : 'Live ON (Activate)';
+            tgBtn.className = isActive
+                ? 'px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold border bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25 transition'
+                : 'px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25 transition';
+            tgBtn.onclick = async () => { await toggleStrategyStatus(s.id); closeStrategyDetailModal(); };
+
+            const modal = document.getElementById('strategy-detail-modal');
+            if (modal) modal.classList.remove('hidden');
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        function closeStrategyDetailModal() {
+            const modal = document.getElementById('strategy-detail-modal');
+            if (modal) modal.classList.add('hidden');
         }
 
         async function toggleStrategyStatus(strategyId) {

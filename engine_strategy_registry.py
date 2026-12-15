@@ -155,6 +155,12 @@ def add_strategy(payload: Dict[str, Any]) -> Dict[str, Any]:
         "status": str(payload.get("status") or "PAUSED").strip().upper(),
         "live_win_rate": 0.0,
         "live_pf": 0.0,
+        "hinglish_guide": payload.get("hinglish_guide") or [
+            f"1. Trend Check: {str(payload.get('trend') or 'Daily + 4h 50-EMA Consensus').strip()} ke hisaab se market direction decide hoti hai.",
+            f"2. Entry Trigger: {str(payload.get('entry') or 'Sweep -> MSS -> OB + FVG').strip()} pattern confirm hone par {', '.join(pairs)} ({', '.join(timeframes)}) me entry li jaati hai.",
+            f"3. Exit & Target: {str(payload.get('exit') or 'TP1 1R, TP2 2R, BE after TP1').strip()} (Min RR: {float(payload.get('min_rr') or 1.5)}R).",
+            f"4. Risk & Safety: {str(payload.get('risk') or '20$ per trade, Max 2/day, Daily Stop -50$').strip()}. Pehle Backtest verify karke hi Live ON karein."
+        ],
     }
     strategies.append(new_strat)
     save_strategies(strategies)
