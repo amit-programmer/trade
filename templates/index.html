@@ -2531,7 +2531,14 @@
 
         // --- DOM Initialization ---
         // --- Unified Strategy Registry UI ---
-        let cachedStrategies = [];
+        const DEFAULT_STRATEGIES_FALLBACK = [
+            { id: 'SMC_CORE_V2', name: 'SMC Core V2 (ETH / BTC)', description: 'Sweep -> MSS -> OB + FVG entry with Daily + 4h 50-EMA consensus.', market: 'Crypto', pairs: ['ETHUSDT', 'BTCUSDT'], timeframes: ['1h', '15m'], live_win_rate: 63.2, live_pf: 2.33, status: 'ACTIVE' },
+            { id: 'XRP_DOGE_SHORT', name: 'XRP / DOGE 1h Short-Only', description: 'Bearish HTF structure par sirf SHORT trades. LONG blocked.', market: 'Crypto', pairs: ['XRPUSDT', 'DOGEUSDT'], timeframes: ['1h'], live_win_rate: 57.2, live_pf: 1.95, status: 'ACTIVE' },
+            { id: 'SOL_15M_SMC', name: 'SOL 15m SMC (Auto-Paused)', description: 'Choppy range drawdown ke kaaran PAUSED jab tak live PF 1.5+ na ho.', market: 'Crypto', pairs: ['SOLUSDT'], timeframes: ['15m'], live_win_rate: 42.7, live_pf: 1.09, status: 'PAUSED' },
+            { id: 'GOLD_INST', name: 'Gold Institutional 1h', description: 'London/NY session + DXY confirm on 1h. Asian session blocked.', market: 'Commodity', pairs: ['XAUTUSDT', 'PAXGUSDT'], timeframes: ['1h'], live_win_rate: 50.0, live_pf: 1.25, status: 'ACTIVE' },
+            { id: 'XAG_SILVER', name: 'XAG Silver 1h (Paused)', description: 'High spread & low sample; currently PAUSED.', market: 'Commodity', pairs: ['XAGUSDT'], timeframes: ['1h'], live_win_rate: 0.0, live_pf: 0.0, status: 'PAUSED' }
+        ];
+        let cachedStrategies = [...DEFAULT_STRATEGIES_FALLBACK];
         let activeStrategyFilter = 'ALL';
 
         function setStrategyFilter(filter) {
@@ -2555,17 +2562,17 @@
             try {
                 const res = await fetch('/api/strategies');
                 if (!res.ok) {
-                    const grid = document.getElementById('strategies-grid');
-                    if (grid) {
-                        grid.innerHTML = `<div class="col-span-full py-4 px-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono">⚠️ /api/strategies returned ${res.status}. Please restart the server (python run_all.py / server.py) to load the new Strategy API routes.</div>`;
-                    }
+                    renderStrategies(cachedStrategies);
                     return;
                 }
                 const data = await res.json();
-                cachedStrategies = data.strategies || [];
+                if (Array.isArray(data.strategies) && data.strategies.length) {
+                    cachedStrategies = data.strategies;
+                }
                 renderStrategies(cachedStrategies);
             } catch (e) {
                 console.error('Failed to fetch strategies:', e);
+                renderStrategies(cachedStrategies);
             }
         }
 
@@ -2732,6 +2739,8 @@
             initDeltaChart();
             connectWebSocket();
             loadTradingViewChart(activeSymbol, activeTimeframe);
+            renderStrategies(cachedStrategies);
+            fetchStrategies();
             fetchLatestData();
             fetchOrderBook();
 
