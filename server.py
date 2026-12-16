@@ -35,7 +35,7 @@ if sys.platform == "win32":
         pass
 
 try:
-    from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+    from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import HTMLResponse, JSONResponse
     from pydantic import BaseModel, Field
@@ -1205,6 +1205,36 @@ async def backtest_strategy_endpoint(strategy_id: str, request: Request) -> Dict
             "output": "Backtest took >60s. Run from CLI for longer lookbacks.",
             "error": "",
         }
+
+
+@app.post("/api/screenshot-analysis")
+async def screenshot_analysis_endpoint(file: UploadFile = File(...)) -> Dict[str, Any]:
+    import tempfile
+    from engine_trade_screenshot import analyze_trade_screenshot, load_screenshot_history
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty image file uploaded.")
+
+    suffix = Path(file.filename or "upload.png").suffix or ".png"
+    tmp_file = Path(tempfile.gettempdir()) / f"ui_trade_{int(time.time() * 1000)}{suffix}"
+    try:
+        tmp_file.write_bytes(raw_bytes)
+        result = analyze_trade_screenshot(str(tmp_file), filename=file.filename or "screenshot.png")
+        result["history"] = load_screenshot_history()
+        return result
+    finally:
+        try:
+            if tmp_file.exists():
+                tmp_file.unlink()
+        except Exception:
+            pass
+
+
+@app.get("/api/screenshot-history")
+def screenshot_history_endpoint() -> Dict[str, Any]:
+    from engine_trade_screenshot import load_screenshot_history
+    return {"history": load_screenshot_history()}
 
 
 @app.websocket("/ws/terminal")

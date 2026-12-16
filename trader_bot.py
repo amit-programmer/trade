@@ -4120,6 +4120,37 @@ def handle_telegram_trading_question(
     send_telegram(ai_reply, chat_id=chat_id, reply_to_message_id=reply_to_message_id)
 
 
+def download_telegram_photo(file_id: str) -> Optional[str]:
+    """Downloads a Telegram photo via getFile into a temporary local file path."""
+    if not TELEGRAM_BOT_TOKEN or not file_id:
+        return None
+    try:
+        r = requests.get(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getFile",
+            params={"file_id": file_id},
+            timeout=10,
+        )
+        if r.status_code != 200:
+            return None
+        file_path = (r.json().get("result") or {}).get("file_path")
+        if not file_path:
+            return None
+        img_resp = requests.get(
+            f"https://api.telegram.org/file/bot{TELEGRAM_BOT_TOKEN}/{file_path}",
+            timeout=15,
+        )
+        if img_resp.status_code != 200:
+            return None
+        import tempfile
+        ext = Path(file_path).suffix or ".jpg"
+        out_path = Path(tempfile.gettempdir()) / f"tg_trade_{file_id[:16]}{ext}"
+        out_path.write_bytes(img_resp.content)
+        return str(out_path)
+    except Exception as exc:
+        log.warning("download_telegram_photo error: %s", exc)
+        return None
+
+
 def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict) -> None:
     if not TELEGRAM_TOKEN:
         return
@@ -4347,6 +4378,37 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                                     f"⚠️ *Note:* Spamming, unauthorized links, ya direct promotions strictly prohibited hain."
                                 )
                             send_telegram(welcome_msg, chat_id=chat_id, parse_mode="Markdown")
+                    continue
+
+                # --- 1.5. TRADE SCREENSHOT / PHOTO ANALYSIS ---
+                if msg.get("photo"):
+                    send_telegram_chat_action(chat_id, action="typing")
+                    file_id = msg["photo"][-1]["file_id"]
+                    image_path = download_telegram_photo(file_id)
+                    if not image_path:
+                        send_telegram(
+                            "❌ Screenshot download karne me error aayi, kripya dobara bhejo.",
+                            chat_id=chat_id,
+                            reply_to_message_id=message_id,
+                        )
+                        continue
+                    try:
+                        from engine_trade_screenshot import analyze_trade_screenshot, format_grade_message
+                        result = analyze_trade_screenshot(image_path, filename=f"tg_{file_id[:12]}.jpg")
+                        reply_text = format_grade_message(result)
+                        send_telegram(
+                            reply_text,
+                            chat_id=chat_id,
+                            parse_mode="Markdown",
+                            reply_to_message_id=message_id,
+                        )
+                    except Exception as _img_exc:
+                        log.warning("Telegram photo analysis error: %s", _img_exc)
+                        send_telegram(
+                            "❌ Screenshot analyze karne me error aayi.",
+                            chat_id=chat_id,
+                            reply_to_message_id=message_id,
+                        )
                     continue
 
                 text = (msg.get("text") or "").strip()

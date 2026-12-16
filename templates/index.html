@@ -383,6 +383,12 @@
                     <span>STRATEGIES</span>
                 </button>
 
+                <!-- Screenshot Analysis Quick Jump Button -->
+                <button onclick="scrollToScreenshot()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 hover:bg-emerald-500/20 flex items-center gap-1.5" title="Jump to Screenshot Analysis">
+                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                    <span>SCREENSHOT</span>
+                </button>
+
                 <!-- Google Sheets Link -->
                 <a id="sheet-link-btn" href="#" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold font-mono transition bg-surface-2 text-foreground border border-border hover:bg-accent flex items-center gap-1.5">
                     <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
@@ -974,6 +980,69 @@
                     <button onclick="document.getElementById('strategy-backtest-output-wrap').classList.add('hidden')" class="text-slate-400 hover:text-white">✕</button>
                 </div>
                 <pre id="strategy-backtest-output" class="max-h-52 overflow-y-auto whitespace-pre-wrap text-[11px] text-slate-300"></pre>
+            </div>
+        </section>
+
+        <!-- 4.6. Trade Screenshot Analysis Section (Shared Vision + SMC Strategy Grader) -->
+        <section id="screenshot-section" class="bg-card rounded-xl border border-border shadow-elevation-1 magic-border-beam p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between flex-wrap gap-2 border-b border-border pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="size-8 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-500">
+                        <i data-lucide="camera" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm font-bold tracking-wide uppercase text-foreground">SCREENSHOT ANALYSIS (TELEGRAM + UI SAME ENGINE)</h2>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">VISION + SMC</span>
+                        </div>
+                        <p class="text-[11px] text-muted-foreground">ETH/BTC chart ya Binance/Delta position screenshot upload karo — wahi Telegram wala 100-point Grade &amp; Profit Chance milega.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <!-- Upload + Preview (4 cols) -->
+                <div class="lg:col-span-4 flex flex-col gap-2.5">
+                    <div id="ss-dropzone" onclick="document.getElementById('ss-file-input').click()" class="cursor-pointer rounded-xl border-2 border-dashed border-border hover:border-primary/60 bg-surface-1 p-4 flex flex-col items-center justify-center text-center gap-2 transition min-h-[150px]">
+                        <input id="ss-file-input" type="file" accept="image/*" class="hidden" onchange="handleScreenshotSelect(event)">
+                        <i data-lucide="upload-cloud" class="w-7 h-7 text-primary"></i>
+                        <div class="text-xs font-semibold text-foreground">Drag &amp; Drop ya Click karke Screenshot daalo</div>
+                        <div class="text-[11px] text-muted-foreground">Poora chart / position screen bhejo (blurry ya crop mat karo)</div>
+                    </div>
+
+                    <div id="ss-preview-wrap" class="hidden bg-surface-1 rounded-xl border border-border p-2.5 flex flex-col gap-2">
+                        <img id="ss-preview-img" src="" alt="Trade Screenshot Preview" class="w-full max-h-44 object-contain rounded-lg bg-black/40">
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="ss-file-name" class="text-[11px] font-mono text-muted-foreground truncate">image.png</span>
+                            <button id="ss-analyze-btn" onclick="analyzeUploadedScreenshot()" class="magic-shimmer px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:opacity-90 transition flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                <span>Analyze Karo</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Result Card (5 cols) -->
+                <div class="lg:col-span-5 bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col justify-between gap-2.5">
+                    <div class="flex items-center justify-between border-b border-border pb-2">
+                        <span class="text-xs font-mono font-bold uppercase text-foreground">ANALYSIS RESULT CARD</span>
+                        <span id="ss-grade-pill" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground border border-border">READY</span>
+                    </div>
+                    <div id="ss-result-body" class="text-xs text-muted-foreground flex flex-col gap-2 min-h-[140px] justify-center">
+                        <div class="text-center py-6">Screenshot upload karke <strong class="text-foreground">Analyze Karo</strong> dabao — Grade (A+ to F), Profit Chance %, aur Hinglish Suggestion yahan dikhega.</div>
+                    </div>
+                </div>
+
+                <!-- Last 10 Screenshots History (3 cols) -->
+                <div class="lg:col-span-3 bg-surface-1 rounded-xl border border-border p-3.5 flex flex-col gap-2">
+                    <div class="flex items-center justify-between border-b border-border pb-2">
+                        <span class="text-xs font-mono font-bold uppercase text-foreground">LAST 10 SCREENSHOTS</span>
+                        <button onclick="fetchScreenshotHistory()" class="text-[10px] font-mono text-primary hover:underline">REFRESH</button>
+                    </div>
+                    <div id="ss-history-list" class="flex flex-col gap-1.5 max-h-56 overflow-y-auto text-[11px] font-mono">
+                        <div class="text-muted-foreground text-center py-4">No screenshots analyzed yet.</div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -2925,6 +2994,155 @@
             }
         }
 
+        // --- Trade Screenshot Analysis UI ---
+        let selectedScreenshotFile = null;
+
+        function scrollToScreenshot() {
+            const el = document.getElementById('screenshot-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function handleScreenshotSelect(event) {
+            const file = event && event.target && event.target.files ? event.target.files[0] : null;
+            if (!file) return;
+            selectedScreenshotFile = file;
+            const wrap = document.getElementById('ss-preview-wrap');
+            const img = document.getElementById('ss-preview-img');
+            const nameEl = document.getElementById('ss-file-name');
+            if (nameEl) nameEl.innerText = file.name;
+            if (img) img.src = URL.createObjectURL(file);
+            if (wrap) wrap.classList.remove('hidden');
+        }
+
+        (function initScreenshotDropzone() {
+            const dz = document.getElementById('ss-dropzone');
+            if (!dz) return;
+            dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-primary'); });
+            dz.addEventListener('dragleave', () => dz.classList.remove('border-primary'));
+            dz.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dz.classList.remove('border-primary');
+                const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+                if (file) {
+                    selectedScreenshotFile = file;
+                    const wrap = document.getElementById('ss-preview-wrap');
+                    const img = document.getElementById('ss-preview-img');
+                    const nameEl = document.getElementById('ss-file-name');
+                    if (nameEl) nameEl.innerText = file.name;
+                    if (img) img.src = URL.createObjectURL(file);
+                    if (wrap) wrap.classList.remove('hidden');
+                }
+            });
+        })();
+
+        async function analyzeUploadedScreenshot() {
+            if (!selectedScreenshotFile) {
+                showToast('Pehle koi screenshot select karo', 'warning');
+                return;
+            }
+            const btn = document.getElementById('ss-analyze-btn');
+            const body = document.getElementById('ss-result-body');
+            const pill = document.getElementById('ss-grade-pill');
+            if (btn) btn.disabled = true;
+            if (pill) pill.innerText = 'ANALYZING...';
+            if (body) body.innerHTML = '<div class="text-center py-6 font-mono text-primary">Vision + SMC Strategy check chal raha hai...</div>';
+
+            try {
+                const form = new FormData();
+                form.append('file', selectedScreenshotFile);
+                const res = await fetch('/api/screenshot-analysis', { method: 'POST', body: form });
+                const data = await res.json();
+                renderScreenshotResult(data);
+                if (Array.isArray(data.history)) renderScreenshotHistory(data.history);
+            } catch (e) {
+                if (body) body.innerHTML = `<div class="text-rose-400 font-mono">Error analyzing screenshot: ${e}</div>`;
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function renderScreenshotResult(res) {
+            const body = document.getElementById('ss-result-body');
+            const pill = document.getElementById('ss-grade-pill');
+            if (!body || !pill) return;
+
+            if (!res || !res.is_trading) {
+                pill.innerText = 'NOT TRADING';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30';
+                body.innerHTML = `
+                    <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 font-semibold">
+                        ${(res && res.message) ? res.message : '❌ Ye trading related image nahi hai.'}
+                    </div>
+                `;
+                return;
+            }
+
+            const d = res.data || {};
+            const g = res.grade || {};
+            const grade = g.grade || 'C';
+            const isGood = ['A+', 'A', 'B'].includes(grade);
+            pill.innerText = `GRADE ${grade} (${g.score || 0}/100)`;
+            pill.className = isGood
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30';
+
+            const eStr = d.entry != null ? `$${d.entry}` : 'N/A';
+            const slStr = d.sl != null ? `$${d.sl}` : 'N/A';
+            const tpStr = d.tp != null ? `$${d.tp}` : 'N/A';
+            const rrStr = g.rr != null ? `${g.rr}R` : 'N/A';
+            const levStr = d.leverage ? `${Math.round(d.leverage)}x` : '10x';
+
+            body.innerHTML = `
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <div class="font-mono font-bold text-sm text-foreground">${d.symbol || 'ETHUSDT'} ${d.side || 'LONG'} <span class="text-[11px] text-muted-foreground">(${d.timeframe || '1h'})</span></div>
+                    <div class="font-mono text-[11px]">Profit: <span class="text-emerald-400 font-bold">${g.profit_chance || 0}%</span> | Loss: <span class="text-rose-400 font-bold">${g.loss_chance || 0}%</span></div>
+                </div>
+                <div class="grid grid-cols-5 gap-1.5 text-center font-mono text-[10px]">
+                    <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">ENTRY</div><div class="text-foreground font-bold">${eStr}</div></div>
+                    <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">SL</div><div class="text-rose-400 font-bold">${slStr}</div></div>
+                    <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">TP</div><div class="text-emerald-400 font-bold">${tpStr}</div></div>
+                    <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">RR</div><div class="text-foreground font-bold">${rrStr}</div></div>
+                    <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">LEV</div><div class="text-foreground font-bold">${levStr}</div></div>
+                </div>
+                <div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                    <div><strong class="text-foreground">Trend:</strong> ${(g.analysis && g.analysis.trend) || '-'}</div>
+                    <div><strong class="text-foreground">Structure:</strong> ${(g.analysis && g.analysis.structure) || '-'}</div>
+                    <div><strong class="text-foreground">Risk:</strong> ${(g.analysis && g.analysis.risk) || '-'}</div>
+                </div>
+                <div class="p-2 rounded-lg bg-surface-2 border border-border text-foreground font-medium">
+                    💡 <strong>Suggestion:</strong> ${g.suggestion || '-'}
+                </div>
+            `;
+        }
+
+        async function fetchScreenshotHistory() {
+            try {
+                const res = await fetch('/api/screenshot-history');
+                if (!res.ok) return;
+                const data = await res.json();
+                renderScreenshotHistory(data.history || []);
+            } catch (e) {
+                console.error('Failed to fetch screenshot history:', e);
+            }
+        }
+
+        function renderScreenshotHistory(items) {
+            const list = document.getElementById('ss-history-list');
+            if (!list) return;
+            if (!items || !items.length) {
+                list.innerHTML = '<div class="text-muted-foreground text-center py-4">No screenshots analyzed yet.</div>';
+                return;
+            }
+            list.innerHTML = items.map(it => {
+                if (!it.is_trading) {
+                    return `<div class="p-2 rounded bg-surface-2/60 border border-border flex items-center justify-between"><span class="truncate text-muted-foreground">${it.filename || 'image'}</span><span class="text-rose-400 font-semibold">NOT TRADING</span></div>`;
+                }
+                const g = it.grade || 'C';
+                const cls = ['A+', 'A', 'B'].includes(g) ? 'text-emerald-400' : 'text-rose-400';
+                return `<div class="p-2 rounded bg-surface-2/60 border border-border flex items-center justify-between gap-2"><span class="truncate text-foreground">${it.symbol || ''} ${it.side || ''}</span><span class="${cls} font-bold shrink-0">${g} (${it.profit_chance || 0}%)</span></div>`;
+            }).join('');
+        }
+
         window.addEventListener('DOMContentLoaded', () => {
             initTheme();
             initChart();
@@ -2933,6 +3151,7 @@
             loadTradingViewChart(activeSymbol, activeTimeframe);
             renderStrategies(cachedStrategies);
             fetchStrategies();
+            fetchScreenshotHistory();
             fetchLatestData();
             fetchOrderBook();
 

@@ -37,6 +37,7 @@ trader_bot.log
 scratch/
 chart_*.png
 *_backup_*
+screenshot_history.json
 
 # =============================================================================
 # PYTHON ENVIRONMENTS & ARTIFACTS
