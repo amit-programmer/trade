@@ -4122,21 +4122,22 @@ def handle_telegram_trading_question(
 
 def download_telegram_photo(file_id: str) -> Optional[str]:
     """Downloads a Telegram photo via getFile into a temporary local file path."""
-    if not TELEGRAM_BOT_TOKEN or not file_id:
+    if not TELEGRAM_TOKEN or not file_id:
         return None
     try:
         r = requests.get(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getFile",
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/getFile",
             params={"file_id": file_id},
             timeout=10,
         )
         if r.status_code != 200:
+            log.warning("Telegram getFile HTTP %s: %s", r.status_code, r.text[:120])
             return None
         file_path = (r.json().get("result") or {}).get("file_path")
         if not file_path:
             return None
         img_resp = requests.get(
-            f"https://api.telegram.org/file/bot{TELEGRAM_BOT_TOKEN}/{file_path}",
+            f"https://api.telegram.org/file/bot{TELEGRAM_TOKEN}/{file_path}",
             timeout=15,
         )
         if img_resp.status_code != 200:
@@ -4380,10 +4381,12 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                             send_telegram(welcome_msg, chat_id=chat_id, parse_mode="Markdown")
                     continue
 
-                # --- 1.5. TRADE SCREENSHOT / PHOTO ANALYSIS ---
-                if msg.get("photo"):
+                # --- 1.5. TRADE SCREENSHOT / PHOTO ANALYSIS (Photo or Image Document) ---
+                _doc = msg.get("document") or {}
+                _is_img_doc = str(_doc.get("mime_type", "")).startswith("image/")
+                if msg.get("photo") or _is_img_doc:
                     send_telegram_chat_action(chat_id, action="typing")
-                    file_id = msg["photo"][-1]["file_id"]
+                    file_id = msg["photo"][-1]["file_id"] if msg.get("photo") else _doc.get("file_id")
                     image_path = download_telegram_photo(file_id)
                     if not image_path:
                         send_telegram(
@@ -4394,14 +4397,20 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                         continue
                     try:
                         from engine_trade_screenshot import analyze_trade_screenshot, format_grade_message
-                        result = analyze_trade_screenshot(image_path, filename=f"tg_{file_id[:12]}.jpg")
+                        result = analyze_trade_screenshot(image_path, filename=f"tg_{str(file_id)[:12]}.jpg")
                         reply_text = format_grade_message(result)
-                        send_telegram(
+                        sent_ok = send_telegram(
                             reply_text,
                             chat_id=chat_id,
                             parse_mode="Markdown",
                             reply_to_message_id=message_id,
                         )
+                        if not sent_ok:
+                            send_telegram(
+                                reply_text.replace("*", "").replace("_", ""),
+                                chat_id=chat_id,
+                                reply_to_message_id=message_id,
+                            )
                     except Exception as _img_exc:
                         log.warning("Telegram photo analysis error: %s", _img_exc)
                         send_telegram(
