@@ -3016,21 +3016,39 @@
 
         (function initScreenshotDropzone() {
             const dz = document.getElementById('ss-dropzone');
-            if (!dz) return;
-            dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-primary'); });
-            dz.addEventListener('dragleave', () => dz.classList.remove('border-primary'));
-            dz.addEventListener('drop', (e) => {
-                e.preventDefault();
-                dz.classList.remove('border-primary');
-                const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
-                if (file) {
-                    selectedScreenshotFile = file;
-                    const wrap = document.getElementById('ss-preview-wrap');
-                    const img = document.getElementById('ss-preview-img');
-                    const nameEl = document.getElementById('ss-file-name');
-                    if (nameEl) nameEl.innerText = file.name;
-                    if (img) img.src = URL.createObjectURL(file);
-                    if (wrap) wrap.classList.remove('hidden');
+            const applyFile = (file) => {
+                if (!file) return;
+                selectedScreenshotFile = file;
+                const wrap = document.getElementById('ss-preview-wrap');
+                const img = document.getElementById('ss-preview-img');
+                const nameEl = document.getElementById('ss-file-name');
+                if (nameEl) nameEl.innerText = file.name || 'clipboard_screenshot.png';
+                if (img) img.src = URL.createObjectURL(file);
+                if (wrap) wrap.classList.remove('hidden');
+            };
+            if (dz) {
+                dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-primary'); });
+                dz.addEventListener('dragleave', () => dz.classList.remove('border-primary'));
+                dz.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    dz.classList.remove('border-primary');
+                    const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+                    applyFile(file);
+                });
+            }
+            // Ctrl+V clipboard screenshot paste support
+            document.addEventListener('paste', (e) => {
+                const items = e.clipboardData && e.clipboardData.items ? e.clipboardData.items : [];
+                for (const item of items) {
+                    if (item.type && item.type.startsWith('image/')) {
+                        const file = item.getAsFile();
+                        if (file) {
+                            applyFile(file);
+                            scrollToScreenshot();
+                            showToast('Screenshot clipboard se paste ho gaya — Analyze Karo dabao!', 'info');
+                            break;
+                        }
+                    }
                 }
             });
         })();
@@ -3051,6 +3069,11 @@
                 const form = new FormData();
                 form.append('file', selectedScreenshotFile);
                 const res = await fetch('/api/screenshot-analysis', { method: 'POST', body: form });
+                if (!res.ok) {
+                    if (pill) pill.innerText = `HTTP ${res.status}`;
+                    if (body) body.innerHTML = `<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono text-xs">⚠️ /api/screenshot-analysis returned ${res.status}. Agar local server pehle se chal raha hai to restart karo (python run_all.py).</div>`;
+                    return;
+                }
                 const data = await res.json();
                 renderScreenshotResult(data);
                 if (Array.isArray(data.history)) renderScreenshotHistory(data.history);
@@ -3079,6 +3102,7 @@
 
             const d = res.data || {};
             const g = res.grade || {};
+            const bd = g.breakdown || {};
             const grade = g.grade || 'C';
             const isGood = ['A+', 'A', 'B'].includes(grade);
             pill.innerText = `GRADE ${grade} (${g.score || 0}/100)`;
@@ -3092,17 +3116,28 @@
             const rrStr = g.rr != null ? `${g.rr}R` : 'N/A';
             const levStr = d.leverage ? `${Math.round(d.leverage)}x` : '10x';
 
+            const openPosBanner = (d.is_open_position && g.live_price) ? `
+                <div class="p-2 rounded-lg bg-primary/10 border border-primary/25 text-[11px] font-mono text-foreground flex items-center justify-between flex-wrap gap-1">
+                    <span>Open Position · Abhi Price: <strong>$${g.live_price}</strong></span>
+                    <span>${g.tp_progress_pct != null ? `TP Progress: <strong class="text-emerald-400">${g.tp_progress_pct}%</strong>` : ''}</span>
+                </div>
+            ` : '';
+
             body.innerHTML = `
                 <div class="flex items-center justify-between flex-wrap gap-2">
                     <div class="font-mono font-bold text-sm text-foreground">${d.symbol || 'ETHUSDT'} ${d.side || 'LONG'} <span class="text-[11px] text-muted-foreground">(${d.timeframe || '1h'})</span></div>
                     <div class="font-mono text-[11px]">Profit: <span class="text-emerald-400 font-bold">${g.profit_chance || 0}%</span> | Loss: <span class="text-rose-400 font-bold">${g.loss_chance || 0}%</span></div>
                 </div>
+                ${openPosBanner}
                 <div class="grid grid-cols-5 gap-1.5 text-center font-mono text-[10px]">
                     <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">ENTRY</div><div class="text-foreground font-bold">${eStr}</div></div>
                     <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">SL</div><div class="text-rose-400 font-bold">${slStr}</div></div>
                     <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">TP</div><div class="text-emerald-400 font-bold">${tpStr}</div></div>
                     <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">RR</div><div class="text-foreground font-bold">${rrStr}</div></div>
                     <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">LEV</div><div class="text-foreground font-bold">${levStr}</div></div>
+                </div>
+                <div class="text-[10px] font-mono text-muted-foreground bg-surface-2/60 px-2 py-1 rounded border border-border">
+                    Score Breakdown: Trend ${bd.trend_score ?? 0}/30 · Structure ${bd.structure_score ?? 0}/30 · RR ${bd.rr_score ?? 0}/20 · Risk ${bd.risk_score ?? 0}/20
                 </div>
                 <div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
                     <div><strong class="text-foreground">Trend:</strong> ${(g.analysis && g.analysis.trend) || '-'}</div>
