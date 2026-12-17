@@ -3002,6 +3002,18 @@
             if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
+        function clearScreenshotResult(statusText = 'READY') {
+            const body = document.getElementById('ss-result-body');
+            const pill = document.getElementById('ss-grade-pill');
+            if (pill) {
+                pill.innerText = statusText;
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-surface-2 text-muted-foreground border border-border';
+            }
+            if (body) {
+                body.innerHTML = '<div class="text-center py-6">Naya screenshot ready hai — <strong class="text-foreground">Analyze Karo</strong> dabao (purana result clear kar diya gaya).</div>';
+            }
+        }
+
         function handleScreenshotSelect(event) {
             const file = event && event.target && event.target.files ? event.target.files[0] : null;
             if (!file) return;
@@ -3012,6 +3024,7 @@
             if (nameEl) nameEl.innerText = file.name;
             if (img) img.src = URL.createObjectURL(file);
             if (wrap) wrap.classList.remove('hidden');
+            clearScreenshotResult('READY');
         }
 
         (function initScreenshotDropzone() {
@@ -3025,6 +3038,7 @@
                 if (nameEl) nameEl.innerText = file.name || 'clipboard_screenshot.png';
                 if (img) img.src = URL.createObjectURL(file);
                 if (wrap) wrap.classList.remove('hidden');
+                clearScreenshotResult('READY');
             };
             if (dz) {
                 dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-primary'); });
@@ -3053,7 +3067,7 @@
             });
         })();
 
-        async function analyzeUploadedScreenshot() {
+        async function analyzeUploadedScreenshot(overrideSym = null, overrideTf = null) {
             if (!selectedScreenshotFile) {
                 showToast('Pehle koi screenshot select karo', 'warning');
                 return;
@@ -3062,12 +3076,17 @@
             const body = document.getElementById('ss-result-body');
             const pill = document.getElementById('ss-grade-pill');
             if (btn) btn.disabled = true;
-            if (pill) pill.innerText = 'ANALYZING...';
-            if (body) body.innerHTML = '<div class="text-center py-6 font-mono text-primary">Vision + SMC Strategy check chal raha hai...</div>';
+            if (pill) {
+                pill.innerText = 'ANALYZING...';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-primary/15 text-primary border border-primary/30';
+            }
+            if (body) body.innerHTML = '<div class="text-center py-6 font-mono text-primary">Screenshot se Symbol + TF nikal kar Live Binance candles check ho rahi hain...</div>';
 
             try {
                 const form = new FormData();
                 form.append('file', selectedScreenshotFile);
+                if (overrideSym) form.append('override_symbol', overrideSym);
+                if (overrideTf) form.append('override_timeframe', overrideTf);
                 const res = await fetch('/api/screenshot-analysis', { method: 'POST', body: form });
                 if (!res.ok) {
                     if (pill) pill.innerText = `HTTP ${res.status}`;
@@ -3084,18 +3103,37 @@
             }
         }
 
+        function reanalyzeWithOverride() {
+            const sym = document.getElementById('ss-override-sym')?.value;
+            const tf = document.getElementById('ss-override-tf')?.value;
+            if (sym && tf) analyzeUploadedScreenshot(sym, tf);
+        }
+
         function renderScreenshotResult(res) {
             const body = document.getElementById('ss-result-body');
             const pill = document.getElementById('ss-grade-pill');
             if (!body || !pill) return;
 
             if (!res || !res.is_trading) {
-                pill.innerText = 'NOT TRADING';
+                pill.innerText = (res && res.symbol_missing) ? 'SYMBOL UNCLEAR' : 'NOT TRADING';
                 pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30';
                 body.innerHTML = `
                     <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 font-semibold">
                         ${(res && res.message) ? res.message : '❌ Ye trading related image nahi hai.'}
                     </div>
+                    ${(res && res.symbol_missing) ? `
+                    <div class="p-2.5 rounded-lg bg-surface-2 border border-border flex items-center justify-between flex-wrap gap-2 text-[11px] font-mono">
+                        <span>Manually Symbol &amp; TF select karke check karein:</span>
+                        <div class="flex items-center gap-1.5">
+                            <select id="ss-override-sym" class="px-2 py-1 rounded bg-card border border-border text-foreground">
+                                <option value="XAUTUSDT">XAUTUSDT</option><option value="BTCUSDT">BTCUSDT</option><option value="ETHUSDT">ETHUSDT</option><option value="SOLUSDT">SOLUSDT</option><option value="XRPUSDT">XRPUSDT</option><option value="DOGEUSDT">DOGEUSDT</option><option value="PAXGUSDT">PAXGUSDT</option>
+                            </select>
+                            <select id="ss-override-tf" class="px-2 py-1 rounded bg-card border border-border text-foreground">
+                                <option value="1m">1m</option><option value="5m">5m</option><option value="15m">15m</option><option value="1h" selected>1h</option><option value="4h">4h</option>
+                            </select>
+                            <button onclick="reanalyzeWithOverride()" class="px-2.5 py-1 rounded bg-primary text-primary-foreground font-semibold">Check</button>
+                        </div>
+                    </div>` : ''}
                 `;
                 return;
             }
@@ -3103,12 +3141,66 @@
             const d = res.data || {};
             const g = res.grade || {};
             const bd = g.breakdown || {};
-            const grade = g.grade || 'C';
+            const grade = g.grade || 'WAIT';
+            const isBlocked = grade === 'BLOCKED';
             const isGood = ['A+', 'A', 'B'].includes(grade);
-            pill.innerText = `GRADE ${grade} (${g.score || 0}/100)`;
+            pill.innerText = isBlocked ? 'BLOCKED' : (g.mode === 'CHART_SETUP' ? `CHART · ${grade}` : `GRADE ${grade} (${g.score || 0}/100)`);
             pill.className = isGood
                 ? 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                 : 'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30';
+
+            const sym = d.symbol || '';
+            const tf = d.timeframe || '1h';
+            const livePxStr = g.live_price != null ? `$${Number(g.live_price).toLocaleString()}` : 'N/A';
+
+            const confirmBar = `
+                <div class="p-2 rounded-lg bg-surface-2/80 border border-border flex flex-col gap-2 text-[11px] font-mono">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <span>Mujhe image me dikha: <strong class="text-primary">${sym} | ${tf}</strong> · Kya ye sahi hai?</span>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="document.getElementById('ss-override-box').classList.add('hidden'); showToast('Confirmed ${sym} ${tf}', 'success')" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Haan</button>
+                            <button onclick="document.getElementById('ss-override-box').classList.toggle('hidden')" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">Nahi, Badlo</button>
+                        </div>
+                    </div>
+                    <div id="ss-override-box" class="hidden flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/60">
+                        <select id="ss-override-sym" class="px-2 py-1 rounded bg-card border border-border text-foreground">
+                            ${['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','XAUTUSDT','PAXGUSDT','XAGUSDT'].map(s => `<option value="${s}" ${s===sym?'selected':''}>${s}</option>`).join('')}
+                        </select>
+                        <select id="ss-override-tf" class="px-2 py-1 rounded bg-card border border-border text-foreground">
+                            ${['1m','5m','15m','1h','4h'].map(t => `<option value="${t}" ${t===tf?'selected':''}>${t}</option>`).join('')}
+                        </select>
+                        <button onclick="reanalyzeWithOverride()" class="px-2.5 py-1 rounded bg-primary text-primary-foreground font-semibold">Re-Analyze</button>
+                    </div>
+                </div>
+            `;
+
+            if (g.mode === 'BLOCKED' || g.mode === 'CHART_SETUP') {
+                const sug = g.suggested_setup;
+                const setupHtml = sug ? `
+                    <div class="grid grid-cols-4 gap-1.5 text-center font-mono text-[10px]">
+                        <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">SETUP</div><div class="text-primary font-bold">${sug.side}</div></div>
+                        <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">ENTRY</div><div class="text-foreground font-bold">$${sug.entry}</div></div>
+                        <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">SL</div><div class="text-rose-400 font-bold">$${sug.sl}</div></div>
+                        <div class="p-1.5 rounded bg-surface-2 border border-border"><div class="text-muted-foreground">TP (2R)</div><div class="text-emerald-400 font-bold">$${sug.tp}</div></div>
+                    </div>` : '';
+                body.innerHTML = `
+                    ${confirmBar}
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="font-mono font-bold text-sm text-foreground">${sym} (${tf}) · <span class="text-xs text-muted-foreground">Chart Mode</span></div>
+                        <div class="font-mono text-[11px]">Live Price: <strong class="text-foreground">${livePxStr}</strong></div>
+                    </div>
+                    ${setupHtml}
+                    <div class="flex flex-col gap-1 text-[11px] text-muted-foreground">
+                        <div><strong class="text-foreground">Live Trend:</strong> ${(g.analysis && g.analysis.trend) || '-'}</div>
+                        <div><strong class="text-foreground">Structure:</strong> ${(g.analysis && g.analysis.structure) || '-'}</div>
+                        <div><strong class="text-foreground">Rules:</strong> ${(g.analysis && g.analysis.risk) || '-'}</div>
+                    </div>
+                    <div class="p-2 rounded-lg ${isBlocked ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-surface-2 border-border text-foreground'} border font-medium">
+                        💡 <strong>Suggestion:</strong> ${g.suggestion || '-'}
+                    </div>
+                `;
+                return;
+            }
 
             const eStr = d.entry != null ? `$${d.entry}` : 'N/A';
             const slStr = d.sl != null ? `$${d.sl}` : 'N/A';
@@ -3118,14 +3210,15 @@
 
             const openPosBanner = (d.is_open_position && g.live_price) ? `
                 <div class="p-2 rounded-lg bg-primary/10 border border-primary/25 text-[11px] font-mono text-foreground flex items-center justify-between flex-wrap gap-1">
-                    <span>Open Position · Abhi Price: <strong>$${g.live_price}</strong></span>
+                    <span>Open Position · Live Price: <strong>${livePxStr}</strong></span>
                     <span>${g.tp_progress_pct != null ? `TP Progress: <strong class="text-emerald-400">${g.tp_progress_pct}%</strong>` : ''}</span>
                 </div>
             ` : '';
 
             body.innerHTML = `
+                ${confirmBar}
                 <div class="flex items-center justify-between flex-wrap gap-2">
-                    <div class="font-mono font-bold text-sm text-foreground">${d.symbol || 'ETHUSDT'} ${d.side || 'LONG'} <span class="text-[11px] text-muted-foreground">(${d.timeframe || '1h'})</span></div>
+                    <div class="font-mono font-bold text-sm text-foreground">${sym} ${d.side || ''} <span class="text-[11px] text-muted-foreground">(${tf})</span></div>
                     <div class="font-mono text-[11px]">Profit: <span class="text-emerald-400 font-bold">${g.profit_chance || 0}%</span> | Loss: <span class="text-rose-400 font-bold">${g.loss_chance || 0}%</span></div>
                 </div>
                 ${openPosBanner}
