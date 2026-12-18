@@ -4152,6 +4152,46 @@ def download_telegram_photo(file_id: str) -> Optional[str]:
         return None
 
 
+_TELEGRAM_RATE_LIMIT: Dict[str, float] = {}
+
+
+def _sanitize_log_str(val: Any, max_len: int = 200) -> str:
+    s = str(val or "")
+    s = re.sub(r"[\r\n\x00-\x1f\x7f]", " ", s)
+    return s[:max_len]
+
+
+def is_authorized_telegram_owner(chat_id: Optional[str], user_id: Optional[int]) -> bool:
+    """Authorizes only configured owner user IDs / TELEGRAM_CHAT_ID (or group admins inside TELEGRAM_CHAT_ID)."""
+    allowed_ids = {
+        x.strip()
+        for x in (os.getenv("TELEGRAM_OWNER_IDS", "") + "," + str(TELEGRAM_CHAT_ID or "")).split(",")
+        if x.strip()
+    }
+    if not allowed_ids:
+        return False
+    uid_str = str(user_id) if user_id is not None else ""
+    cid_str = str(chat_id) if chat_id is not None else ""
+    if uid_str and uid_str in allowed_ids:
+        return True
+    if cid_str and cid_str in allowed_ids:
+        if user_id is not None and cid_str.startswith("-"):
+            return is_telegram_admin(cid_str, user_id)
+        return True
+    return False
+
+
+def _check_telegram_rate_limit(actor_key: str, cooldown_sec: float = 15.0) -> bool:
+    now_ts = time.time()
+    last_ts = _TELEGRAM_RATE_LIMIT.get(actor_key, 0.0)
+    if now_ts - last_ts < cooldown_sec:
+        return False
+    if len(_TELEGRAM_RATE_LIMIT) > 500:
+        _TELEGRAM_RATE_LIMIT.clear()
+    _TELEGRAM_RATE_LIMIT[actor_key] = now_ts
+    return True
+
+
 def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger], state: dict) -> None:
     if not TELEGRAM_TOKEN:
         return
@@ -4221,11 +4261,19 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     cb_msg = cb.get("message", {})
                     cb_mid = cb_msg.get("message_id")
                     cb_chat = str(cb_msg.get("chat", {}).get("id"))
-                    cb_from = cb.get("from", {}).get("first_name", "Trader")
+                    cb_user_id = cb.get("from", {}).get("id")
+                    cb_from = _sanitize_log_str(cb.get("from", {}).get("first_name", "Trader"), 40)
                     try:
                         requests.post(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/answerCallbackQuery", json={"callback_query_id": cb_id}, timeout=5)
                     except Exception:
                         pass
+                    if not is_authorized_telegram_owner(cb_chat, cb_user_id):
+                        send_telegram(
+                            "❌ *Unauthorized:* Sirf bot owner / authorized admin hi trades approve ya mode change kar sakte hain.",
+                            chat_id=cb_chat,
+                            parse_mode="Markdown",
+                        )
+                        continue
                     if cb_data.startswith("paper_approve_"):
                         tid = cb_data.replace("paper_approve_", "")
                         trade = PAPER_BROKER.approve_trade(tid)
@@ -4385,6 +4433,10 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                 _doc = msg.get("document") or {}
                 _is_img_doc = str(_doc.get("mime_type", "")).startswith("image/")
                 if msg.get("photo") or _is_img_doc:
+                    actor_k = f"photo_{user_id or chat_id}"
+                    if not _check_telegram_rate_limit(actor_k, cooldown_sec=15.0):
+                        send_telegram("⏳ Kripya 15 second baad agla screenshot bhejein.", chat_id=chat_id, reply_to_message_id=message_id)
+                        continue
                     send_telegram_chat_action(chat_id, action="typing")
                     file_id = msg["photo"][-1]["file_id"] if msg.get("photo") else _doc.get("file_id")
                     image_path = download_telegram_photo(file_id)
@@ -4418,6 +4470,12 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                             chat_id=chat_id,
                             reply_to_message_id=message_id,
                         )
+                    finally:
+                        try:
+                            if image_path and Path(image_path).exists():
+                                Path(image_path).unlink()
+                        except Exception:
+                            pass
                     continue
 
                 text = (msg.get("text") or "").strip()
@@ -4449,7 +4507,7 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     continue
                 recent_text_cache.append((chat_id, norm_text, now_ts))
 
-                log.info("Telegram incoming from chat %s ('%s', user '%s'): '%s'", chat_id, chat_title, user_name, text)
+                log.info("Telegram incoming from chat %s ('%s', user '%s'): '%s'", chat_id, _sanitize_log_str(chat_title, 60), _sanitize_log_str(user_name, 40), _sanitize_log_str(text))
 
                 # --- 2. ANTI-SPAM & AUTO-MODERATION (GROUPS) ---
                 if chat_type in ("group", "supergroup"):
@@ -5178,6 +5236,9 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                 )
 
                 if is_mode_cmd:
+                    if not is_authorized_telegram_owner(chat_id, user_id):
+                        send_telegram("❌ *Unauthorized:* Sirf bot owner hi execution mode change kar sakte hain.", chat_id=chat_id, parse_mode="Markdown")
+                        continue
                     curr_m = get_execution_mode()
                     mode_msg = (
                         f"⚙️ *MASTER EXECUTION MODE TOGGLE*\n"
@@ -5228,7 +5289,10 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     log.info("Sentiment report requested by %s ('%s')", chat_id, text)
                     handle_telegram_sentiment(chat_id)
                 elif is_chart_cmd:
-                    log.info("Chart images requested by %s ('%s'), requested_sym=%s", chat_id, text, requested_chart_sym)
+                    if not _check_telegram_rate_limit(f"charts_{user_id or chat_id}", cooldown_sec=15.0):
+                        send_telegram("⏳ Kripya 15 second baad /charts request karein.", chat_id=chat_id)
+                        continue
+                    log.info("Chart images requested by %s ('%s'), requested_sym=%s", chat_id, _sanitize_log_str(text), requested_chart_sym)
                     handle_telegram_charts(client, chat_id, requested_sym=requested_chart_sym)
                 elif is_ai_tagged or chat_type == "private":
                     # User explicitly tagged Tado / AI or sent direct 1-on-1 private message
@@ -5246,8 +5310,7 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     log.info("Activity report requested by %s ('%s')", chat_id, text)
                     handle_telegram_start(client, sheets, state, chat_id, is_activity_report=True)
                 elif is_stop_cmd:
-                    # In groups, only admins can pause analysis
-                    if chat_type in ("group", "supergroup") and not is_telegram_admin(chat_id, user_id):
+                    if not is_authorized_telegram_owner(chat_id, user_id):
                         send_telegram("❌ *Sirf group administrators ya bot owner hi analysis pause kar sakte hain.*", chat_id=chat_id, parse_mode="Markdown")
                         continue
                     if SCANNING_ACTIVE.is_set():
@@ -5270,8 +5333,7 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                             parse_mode="Markdown",
                         )
                 elif is_start_cmd:
-                    # In groups, only admins can resume analysis
-                    if chat_type in ("group", "supergroup") and not is_telegram_admin(chat_id, user_id):
+                    if not is_authorized_telegram_owner(chat_id, user_id):
                         send_telegram("❌ *Sirf group administrators ya bot owner hi analysis start/resume kar sakte hain.*", chat_id=chat_id, parse_mode="Markdown")
                         continue
                     was_paused = not SCANNING_ACTIVE.is_set()
@@ -5315,7 +5377,7 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     )
                     send_telegram(status_msg, chat_id=chat_id, parse_mode="Markdown")
                 elif is_exit_cmd:
-                    if chat_type in ("group", "supergroup") and not is_telegram_admin(chat_id, user_id):
+                    if not is_authorized_telegram_owner(chat_id, user_id):
                         send_telegram("❌ *Sirf group administrators ya bot owner hi bot shutdown kar sakte hain.*", chat_id=chat_id, parse_mode="Markdown")
                         continue
                     send_telegram("🛑 *Bot process ko completely stop (shutdown) kiya ja raha hai...*", chat_id=chat_id, parse_mode="Markdown")

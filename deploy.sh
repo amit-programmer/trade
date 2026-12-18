@@ -40,12 +40,14 @@ case "$1" in
     if [ ! -f "${PROJECT_DIR}/.env" ]; then
       if [ -f "${PROJECT_DIR}/.env.example" ]; then
         cp "${PROJECT_DIR}/.env.example" "${PROJECT_DIR}/.env"
-        echo "⚠️  Created .env from .env.example. Please edit .env with your real API keys before starting!"
+        chmod 600 "${PROJECT_DIR}/.env"
+        echo "⚠️  Created .env from .env.example (chmod 600). Please edit .env with your real API keys before starting!"
       else
         echo "❌ .env not found. Please create .env first."
       fi
     else
-      echo "✅ .env file exists."
+      chmod 600 "${PROJECT_DIR}/.env"
+      echo "✅ .env file exists (permissions 600 verified)."
     fi
 
     echo "=== [5/5] Configuring systemd service ==="

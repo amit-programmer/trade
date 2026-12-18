@@ -9,9 +9,14 @@ Provides:
 """
 from __future__ import annotations
 
+import asyncio
 import collections
+import concurrent.futures
+import hmac
+import html as html_lib
 import json
 import logging
+import math
 import os
 import sys
 import threading
@@ -166,13 +171,46 @@ app = FastAPI(
     version="2.0.0",
 )
 
+DASHBOARD_API_TOKEN = os.getenv("DASHBOARD_API_TOKEN", "").strip()
+_ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
+
+
+def _is_valid_dashboard_token(candidate: Optional[str]) -> bool:
+    if not DASHBOARD_API_TOKEN:
+        return True
+    if not candidate:
+        return False
+    return hmac.compare_digest(candidate.strip(), DASHBOARD_API_TOKEN)
+
+
+@app.middleware("http")
+async def dashboard_auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or path in ("/", "/health", "/healthz"):
+        return await call_next(request)
+    if DASHBOARD_API_TOKEN and (path.startswith("/api/") or path == "/emergency-stop"):
+        auth_hdr = request.headers.get("authorization", "")
+        bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else None
+        api_key = request.headers.get("x-api-key")
+        if not (_is_valid_dashboard_token(bearer) or _is_valid_dashboard_token(api_key)):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized: valid DASHBOARD_API_TOKEN required"})
+    return await call_next(request)
+
+
+_ORDERBOOK_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+_BACKTEST_SEMAPHORE = asyncio.Semaphore(2)
 
 _client = BinanceClient()
 
@@ -604,6 +642,9 @@ def _bg_fetch_orderbook(sym: str, limit: int) -> None:
 def get_orderbook_data(symbol: str, limit: int = 10) -> Dict[str, Any]:
     """Retrieves top L2 bids/asks, calculate spread and spread percentage with instant non-blocking cache."""
     sym = symbol.strip().upper()
+    allowed_syms = set(_WATCHLIST_SYMBOLS) | set(SYMBOLS)
+    if sym not in allowed_syms:
+        raise HTTPException(status_code=400, detail=f"Unsupported symbol '{sym}'")
     now = time.time()
     limit = max(5, min(50, limit))
 
@@ -612,7 +653,7 @@ def get_orderbook_data(symbol: str, limit: int = 10) -> Dict[str, Any]:
         if cached and (now - cached.get("timestamp", 0) < 1.0):
             return cached["data"]
 
-    threading.Thread(target=_bg_fetch_orderbook, args=(sym, limit), daemon=True).start()
+    _ORDERBOOK_EXECUTOR.submit(_bg_fetch_orderbook, sym, limit)
 
     if cached and "data" in cached:
         return cached["data"]
@@ -665,6 +706,9 @@ def get_orderbook_data(symbol: str, limit: int = 10) -> Dict[str, Any]:
     }
 
     with _ORDERBOOK_CACHE_LOCK:
+        if len(_ORDERBOOK_CACHE) >= 32 and sym not in _ORDERBOOK_CACHE:
+            oldest_key = min(_ORDERBOOK_CACHE, key=lambda k: _ORDERBOOK_CACHE[k].get("timestamp", 0))
+            _ORDERBOOK_CACHE.pop(oldest_key, None)
         _ORDERBOOK_CACHE[sym] = {"timestamp": now, "data": result}
 
     return result
@@ -737,11 +781,13 @@ async def place_order_endpoint(request: Request = None, body_data: Optional[Dict
         size_usd = float(payload.get("size_usd") or payload.get("amount") or payload.get("size") or 100.0)
     except (ValueError, TypeError):
         size_usd = 100.0
-    if size_usd <= 0:
-        raise HTTPException(status_code=422, detail="size_usd must be greater than 0")
+    if not math.isfinite(size_usd) or size_usd <= 0 or size_usd > 100000.0:
+        raise HTTPException(status_code=422, detail="size_usd must be a finite number between 0 and 100000")
 
     try:
         leverage = float(payload.get("leverage") or 10.0)
+        if not math.isfinite(leverage):
+            raise ValueError("non-finite leverage")
         leverage = max(1.0, min(100.0, leverage))
     except (ValueError, TypeError):
         leverage = 10.0
@@ -752,6 +798,8 @@ async def place_order_endpoint(request: Request = None, body_data: Optional[Dict
     if order_type == "LIMIT" and limit_price:
         try:
             entry_price = float(limit_price)
+            if not math.isfinite(entry_price) or entry_price <= 0:
+                entry_price = 0.0
         except (ValueError, TypeError):
             entry_price = 0.0
 
@@ -1158,7 +1206,6 @@ def toggle_strategy_endpoint(strategy_id: str) -> Dict[str, Any]:
 
 @app.post("/api/strategies/{strategy_id}/backtest")
 async def backtest_strategy_endpoint(strategy_id: str, request: Request) -> Dict[str, Any]:
-    import subprocess
     import sys
     from engine_strategy_registry import get_strategy
 
@@ -1176,7 +1223,12 @@ async def backtest_strategy_endpoint(strategy_id: str, request: Request) -> Dict
     tfs = strat.get("timeframes") or ["1h"]
     symbol = str(body.get("symbol") or pairs[0]).upper()
     timeframe = str(body.get("timeframe") or tfs[0]).lower()
-    days = int(body.get("days") or 30)
+    if timeframe not in ("1m", "5m", "15m", "1h", "4h"):
+        raise HTTPException(status_code=422, detail="Invalid timeframe")
+    try:
+        days = max(1, min(365, int(body.get("days") or 30)))
+    except (ValueError, TypeError):
+        days = 30
 
     cmd = [
         sys.executable,
@@ -1190,21 +1242,35 @@ async def backtest_strategy_endpoint(strategy_id: str, request: Request) -> Dict
         "--days",
         str(days),
     ]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd=str(Path(__file__).resolve().parent))
-        return {
-            "status": "OK" if proc.returncode == 0 else "ERROR",
-            "command": " ".join(cmd),
-            "output": (proc.stdout or "")[-4000:],
-            "error": (proc.stderr or "")[-1000:],
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "status": "TIMEOUT",
-            "command": " ".join(cmd),
-            "output": "Backtest took >60s. Run from CLI for longer lookbacks.",
-            "error": "",
-        }
+    if _BACKTEST_SEMAPHORE.locked():
+        raise HTTPException(status_code=429, detail="Too many concurrent backtests; try again shortly.")
+
+    async with _BACKTEST_SEMAPHORE:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=str(Path(__file__).resolve().parent),
+            )
+            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=60)
+            return {
+                "status": "OK" if proc.returncode == 0 else "ERROR",
+                "command": " ".join(cmd),
+                "output": (stdout_b.decode("utf-8", errors="replace"))[-4000:],
+                "error": (stderr_b.decode("utf-8", errors="replace"))[-1000:],
+            }
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            return {
+                "status": "TIMEOUT",
+                "command": " ".join(cmd),
+                "output": "Backtest took >60s. Run from CLI for longer lookbacks.",
+                "error": "",
+            }
 
 
 @app.post("/api/screenshot-analysis")
@@ -1216,7 +1282,19 @@ async def screenshot_analysis_endpoint(
     import tempfile
     from engine_trade_screenshot import analyze_trade_screenshot, load_screenshot_history
 
-    raw_bytes = await file.read()
+    MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+    chunks: List[bytes] = []
+    total_bytes = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Screenshot file too large (max 5MB).")
+        chunks.append(chunk)
+
+    raw_bytes = b"".join(chunks)
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Empty image file uploaded.")
 
@@ -1248,6 +1326,11 @@ def screenshot_history_endpoint() -> Dict[str, Any]:
 
 @app.websocket("/ws/terminal")
 async def websocket_terminal(websocket: WebSocket):
+    if DASHBOARD_API_TOKEN:
+        ws_tok = websocket.query_params.get("token") or websocket.headers.get("x-api-key")
+        if not _is_valid_dashboard_token(ws_tok):
+            await websocket.close(code=1008)
+            return
     await manager.connect(websocket)
     try:
         # Initial snapshot on connection
@@ -1364,17 +1447,23 @@ def index_dashboard() -> Any:
         pending_rows_html = '<tr><td colspan="7" class="text-center text-muted">No pending trade approvals. Waiting for high-probability SMC liquidity sweep setup.</td></tr>'
     else:
         for tid, p in pending.items():
+            esc_tid = html_lib.escape(str(tid), quote=True)
+            esc_sym = html_lib.escape(str(p.get("symbol", "")), quote=True)
+            esc_dir = html_lib.escape(str(p.get("direction", "LONG")), quote=True)
+            esc_tf = html_lib.escape(str(p.get("timeframe", "")), quote=True)
+            esc_grade = html_lib.escape(str(p.get("ai_grade", "A")), quote=True)
+            esc_prob = html_lib.escape(str(p.get("sim_win_prob", "N/A")), quote=True)
             pending_rows_html += f"""
             <tr>
-                <td><strong>{p.get('symbol')}</strong></td>
-                <td><span class="badge badge-{p.get('direction', 'LONG').lower()}">{p.get('direction')} ({p.get('timeframe')})</span></td>
+                <td><strong>{esc_sym}</strong></td>
+                <td><span class="badge badge-{esc_dir.lower()}">{esc_dir} ({esc_tf})</span></td>
                 <td>${p.get('entry_price', 0):,.4f}</td>
                 <td>${p.get('stop_loss', 0):,.4f}</td>
                 <td>${p.get('tp1', 0):,.4f} (Auto-BE)</td>
-                <td><span class="badge badge-stage">{p.get('ai_grade', 'A')} ({p.get('sim_win_prob', 'N/A')} Win)</span></td>
+                <td><span class="badge badge-stage">{esc_grade} ({esc_prob} Win)</span></td>
                 <td>
-                    <button onclick="approveTrade('{tid}')" class="btn btn-green">🟢 Approve</button>
-                    <button onclick="rejectTrade('{tid}')" class="btn btn-red">🔴 Skip</button>
+                    <button onclick="approveTrade('{esc_tid}')" class="btn btn-green">🟢 Approve</button>
+                    <button onclick="rejectTrade('{esc_tid}')" class="btn btn-red">🔴 Skip</button>
                 </td>
             </tr>
             """
@@ -1388,14 +1477,17 @@ def index_dashboard() -> Any:
             pnl = p.get("current_pnl_usd", 0.0)
             pnl_cls = "text-green" if pnl >= 0 else "text-red"
             pnl_sign = "+" if pnl >= 0 else ""
+            esc_sym = html_lib.escape(str(p.get("symbol", "")), quote=True)
+            esc_dir = html_lib.escape(str(p.get("direction", "LONG")), quote=True)
+            esc_stage = html_lib.escape(str(p.get("stage", "OPEN")), quote=True)
             pos_rows_html += f"""
             <tr>
-                <td><strong>{p.get('symbol')}</strong></td>
-                <td><span class="badge badge-{p.get('direction', 'LONG').lower()}">{p.get('direction')}</span></td>
+                <td><strong>{esc_sym}</strong></td>
+                <td><span class="badge badge-{esc_dir.lower()}">{esc_dir}</span></td>
                 <td>${p.get('entry_price', 0):,.4f}</td>
                 <td>${p.get('current_price', p.get('entry_price', 0)):,.4f}</td>
                 <td>${p.get('stop_loss', 0):,.4f}</td>
-                <td><span class="badge badge-stage">{p.get('stage', 'OPEN')}</span></td>
+                <td><span class="badge badge-stage">{esc_stage}</span></td>
                 <td class="{pnl_cls}"><strong>{pnl_sign}${pnl:.2f} ({pnl_sign}{p.get('current_r', 0):+.2f}R)</strong></td>
             </tr>
             """
@@ -1700,8 +1792,9 @@ if __name__ == "__main__":
     import uvicorn
 
     default_port = int(os.getenv("PORT", "8000"))
+    default_host = os.getenv("HOST", "127.0.0.1")
     parser = argparse.ArgumentParser(description="FastAPI Web Dashboard & REST Server")
-    parser.add_argument("--host", default="0.0.0.0", help="Host IP to bind to (default: 0.0.0.0)")
+    parser.add_argument("--host", default=default_host, help="Host IP to bind to (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=default_port, help="Port to bind to (default: 8000 or $PORT)")
     parser.add_argument("--with-bot", "--all", "-a", dest="with_bot", action="store_true", help="Start trader_bot.py in parallel alongside dashboard server")
     parser.add_argument("--reload", action="store_true", default=False, help="Enable uvicorn reloader")

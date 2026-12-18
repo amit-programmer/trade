@@ -24,6 +24,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 from PIL import Image
 
+Image.MAX_IMAGE_PIXELS = 16_000_000
+ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "JPG", "WEBP"}
+
 from engine_gold_strategy import is_gold_session
 from engine_macro_filter import check_macro_event_block
 from engine_trend import get_universal_trend
@@ -80,11 +83,25 @@ def _encode_image_data_uri(image_path: str) -> str:
     return f"data:{mime};base64,{b64}"
 
 
+def _open_safe_image(image_path: str) -> Image.Image:
+    """Opens an image after checking format and pixel count bounds to prevent decompression bombs."""
+    img = Image.open(image_path)
+    fmt = str(img.format or "").upper()
+    if fmt and fmt not in ALLOWED_IMAGE_FORMATS:
+        img.close()
+        raise ValueError(f"Unsupported image format: {fmt}")
+    w, h = img.size
+    if w <= 0 or h <= 0 or (w * h) > 16_000_000:
+        img.close()
+        raise ValueError(f"Image dimensions exceed safe limit: {w}x{h}")
+    return img
+
+
 def _optional_ocr_text(image_path: str) -> str:
     """Runs pytesseract if both pytesseract and tesseract binary are available."""
     try:
         import pytesseract  # type: ignore
-        with Image.open(image_path) as img:
+        with _open_safe_image(image_path) as img:
             return pytesseract.image_to_string(img) or ""
     except Exception:
         return ""
@@ -201,7 +218,7 @@ def _groq_vision_inspect(image_path: str) -> Optional[Dict[str, Any]]:
 def _heuristic_chart_check(image_path: str) -> Dict[str, Any]:
     try:
         import numpy as np  # type: ignore
-        with Image.open(image_path) as img:
+        with _open_safe_image(image_path) as img:
             rgb = img.convert("RGB").resize((256, 256))
             arr = np.asarray(rgb, dtype=np.int16)
         r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]

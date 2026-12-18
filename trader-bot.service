@@ -5,13 +5,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+User=botuser
+Group=botuser
 # Change WorkingDirectory and Python path to your project folder on the VPS:
-WorkingDirectory=/root/trade
-ExecStart=/root/trade/venv/bin/python trader_bot.py
+WorkingDirectory=/opt/trade
+ExecStart=/opt/trade/venv/bin/python trader_bot.py
 Restart=always
 RestartSec=10
-EnvironmentFile=/root/trade/.env
+EnvironmentFile=/opt/trade/.env
 
 # Logging and security
 StandardOutput=journal

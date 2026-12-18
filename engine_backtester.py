@@ -880,6 +880,7 @@ def main() -> None:
     parser.add_argument("--strategy", default=None, help="Strategy ID from strategies.json (e.g. SMC_CORE_V2, GOLD_INST)")
     parser.add_argument("--debug", action="store_true", default=False, help="Print debug diagnostics on sweeps, MSS, and OB counts")
     args = parser.parse_args()
+    args.days = max(1, min(3650, int(args.days)))
 
     trend_filter = not args.no_trend_filter
     use_fvg = not args.no_fvg

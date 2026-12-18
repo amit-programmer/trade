@@ -7,9 +7,11 @@ Fully synchronized across multiple processes (trader_bot.py & server.py) via ato
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone, timedelta
@@ -23,6 +25,38 @@ PAPER_FILE = Path(__file__).resolve().parent / "paper_positions.json"
 HISTORY_FILE = Path(__file__).resolve().parent / "paper_positions_history.json"
 AUDIT_FILE = Path(__file__).resolve().parent / "trade_audit.jsonl"
 _LOCK = threading.RLock()
+_INTERPROC_LOCK_FILE = Path(__file__).resolve().parent / ".paper_positions.lock"
+
+
+@contextlib.contextmanager
+def _interprocess_file_lock():
+    """Cross-process exclusive file lock for paper_positions.json read-modify-write safety."""
+    fh = None
+    try:
+        fh = open(_INTERPROC_LOCK_FILE, "a+", encoding="utf-8")
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        if fh is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                fh.close()
+            except Exception:
+                pass
 
 
 def record_trade_audit(pos: Dict[str, Any]) -> None:
@@ -128,16 +162,19 @@ class PaperBroker:
 
         history.extend(to_archive)
 
-        temp_hist = self.history_filepath.with_suffix(".tmp")
+        tmp_path: Optional[Path] = None
         try:
-            with open(temp_hist, "w", encoding="utf-8") as f:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=self.history_filepath.parent, prefix=".hist_", suffix=".tmp", delete=False
+            ) as f:
+                tmp_path = Path(f.name)
                 json.dump(history, f, indent=2, default=str)
                 f.flush()
                 try:
                     os.fsync(f.fileno())
                 except Exception:
                     pass
-            os.replace(temp_hist, self.history_filepath)
+            os.replace(tmp_path, self.history_filepath)
             self.state["closed"] = to_retain
             log.info(
                 "Paper positions rollover: Archived %d closed trades to %s. Active state retained %d latest.",
@@ -148,33 +185,37 @@ class PaperBroker:
             log.warning("Could not archive paper positions: %s", exc)
             return 0
         finally:
-            if temp_hist.exists():
+            if tmp_path and tmp_path.exists():
                 try:
-                    temp_hist.unlink()
+                    tmp_path.unlink()
                 except Exception:
                     pass
 
     def _save(self) -> None:
-        """Atomically saves state to disk using a temporary file with fsync to avoid corruption or orphan files."""
-        self._archive_closed_positions_if_needed()
-        temp_file = self.filepath.with_suffix(".tmp")
-        try:
-            with open(temp_file, "w", encoding="utf-8") as f:
-                json.dump(self.state, f, indent=2, default=str)
-                f.flush()
-                try:
-                    os.fsync(f.fileno())
-                except Exception:
-                    pass
-            os.replace(temp_file, self.filepath)
-        except Exception as exc:
-            log.warning("Could not save paper positions: %s", exc)
-        finally:
-            if temp_file.exists():
-                try:
-                    temp_file.unlink()
-                except Exception:
-                    pass
+        """Atomically saves state to disk using a unique temporary file with fsync and cross-process lock."""
+        with _interprocess_file_lock():
+            self._archive_closed_positions_if_needed()
+            tmp_path: Optional[Path] = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=self.filepath.parent, prefix=".paper_", suffix=".tmp", delete=False
+                ) as f:
+                    tmp_path = Path(f.name)
+                    json.dump(self.state, f, indent=2, default=str)
+                    f.flush()
+                    try:
+                        os.fsync(f.fileno())
+                    except Exception:
+                        pass
+                os.replace(tmp_path, self.filepath)
+            except Exception as exc:
+                log.warning("Could not save paper positions: %s", exc)
+            finally:
+                if tmp_path and tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except Exception:
+                        pass
 
     def shutdown(self) -> None:
         """Gracefully flushes state to disk and cleans any lingering .tmp files."""
@@ -250,13 +291,12 @@ class PaperBroker:
         sim_win_prob: str = "50%",
     ) -> bool:
         """Stores setup while waiting for user interactive button click (Approve/Reject) if safety limits permit."""
-        can_open, block_reason = self.can_open_new_trade()
-        if not can_open:
-            log.warning("Pending setup %s registration blocked by risk guard: %s", trade_id, block_reason)
-            return False
-
         with _LOCK:
             self._reload()
+            can_open, block_reason = self.can_open_new_trade()
+            if not can_open:
+                log.warning("Pending setup %s registration blocked by risk guard: %s", trade_id, block_reason)
+                return False
             self.state["pending"][trade_id] = {
                 "id": trade_id,
                 "trade_id": trade_id,
@@ -480,7 +520,8 @@ class PaperBroker:
             fee = round(total_qty * entry * 0.0005 * 2, 4)
             slippage = round(abs(float(pos.get("slippage_usd", 0.0))) * total_qty, 4) if pos.get("slippage_usd") else round(total_qty * entry * 0.0002, 4)
             net_pnl = round(gross_pnl - fee - slippage, 2)
-            total_r = round(net_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
+            _max_loss = float(pos.get("max_loss_usd") or 0.0)
+            total_r = round(net_pnl / _max_loss, 2) if _max_loss > 0 else 0.0
 
             pos["closed_price"] = exit_price
             pos["closed_at"] = time.time()
@@ -577,7 +618,8 @@ class PaperBroker:
                 rem_qty = float(pos.get("remaining_qty", total_qty))
                 floating_pnl = rem_qty * (price - entry if is_long else entry - price)
                 pos["current_pnl_usd"] = round(float(pos.get("booked_pnl_usd", 0.0)) + floating_pnl, 2)
-                pos["current_r"] = round(pos["current_pnl_usd"] / float(pos.get("max_loss_usd", 20.0)), 2)
+                _max_loss = float(pos.get("max_loss_usd") or 0.0)
+                pos["current_r"] = round(pos["current_pnl_usd"] / _max_loss, 2) if _max_loss > 0 else 0.0
 
                 elapsed = time.time() - float(pos.get("opened_at", time.time()))
                 check = check_trade_stage(pos, price, elapsed_seconds=elapsed)
@@ -650,7 +692,8 @@ class PaperBroker:
                     fee = round(total_qty * entry * 0.0005 * 2, 4)
                     slippage = round(abs(float(pos.get("slippage_usd", 0.0))) * total_qty, 4) if pos.get("slippage_usd") else round(total_qty * entry * 0.0002, 4)
                     net_pnl = round(gross_pnl - fee - slippage, 2)
-                    total_r = round(net_pnl / float(pos.get("max_loss_usd", 20.0)), 2)
+                    _max_loss = float(pos.get("max_loss_usd") or 0.0)
+                    total_r = round(net_pnl / _max_loss, 2) if _max_loss > 0 else 0.0
 
                     pos["closed_price"] = price
                     pos["closed_at"] = time.time()

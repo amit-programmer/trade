@@ -6,7 +6,9 @@ backtester (engine_backtester.py), and Web Dashboard (server.py).
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -26,7 +28,25 @@ def load_strategies() -> List[Dict[str, Any]]:
 
 
 def save_strategies(strategies: List[Dict[str, Any]]) -> None:
-    STRATEGIES_FILE.write_text(json.dumps(strategies, indent=2), encoding="utf-8")
+    tmp_path: Optional[Path] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=STRATEGIES_FILE.parent, prefix=".strat_", suffix=".tmp", delete=False
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(json.dumps(strategies, indent=2))
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except Exception:
+                pass
+        os.replace(tmp_path, STRATEGIES_FILE)
+    finally:
+        if tmp_path and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass
 
 
 def get_strategy(strategy_id: str) -> Optional[Dict[str, Any]]:
