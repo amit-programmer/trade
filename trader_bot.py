@@ -4449,19 +4449,50 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                         continue
                     try:
                         from engine_trade_screenshot import analyze_trade_screenshot, format_grade_message
+                        from engine_exit_manager import generate_exit_plan
                         result = analyze_trade_screenshot(image_path, filename=f"tg_{str(file_id)[:12]}.jpg")
                         reply_text = format_grade_message(result)
+                        reply_markup = None
+                        pick = result.get("pick_trade")
+                        if result.get("pickable") and isinstance(pick, dict):
+                            ss_tid = f"ss_{int(time.time()) % 1000000}"
+                            risk_usd = float(pick.get("risk_usd") or 20.0)
+                            sl_dist = abs(float(pick["entry"]) - float(pick["sl"]))
+                            qty = round(risk_usd / sl_dist, 4) if sl_dist > 0 else 0.01
+                            ep = generate_exit_plan(float(pick["entry"]), float(pick["sl"]), pick["side"])
+                            if PAPER_BROKER.register_pending_setup(
+                                trade_id=ss_tid,
+                                symbol=pick["symbol"],
+                                direction=pick["side"],
+                                timeframe=pick["timeframe"],
+                                entry_price=float(pick["entry"]),
+                                stop_loss=float(pick["sl"]),
+                                target=float(pick["tp"]),
+                                quantity=qty,
+                                max_loss_usd=risk_usd,
+                                exit_plan=ep,
+                                ai_grade=pick["grade"],
+                                sim_win_prob=f"{pick.get('profit_chance', 65)}%",
+                            ):
+                                reply_markup = {
+                                    "inline_keyboard": [[
+                                        {"text": "✅ Pick This Trade", "callback_data": f"paper_approve_{ss_tid}"},
+                                        {"text": "❌ Skip", "callback_data": f"paper_reject_{ss_tid}"},
+                                    ]]
+                                }
                         sent_ok = send_telegram(
                             reply_text,
                             chat_id=chat_id,
                             parse_mode="Markdown",
                             reply_to_message_id=message_id,
+                            reply_markup=reply_markup,
                         )
                         if not sent_ok:
                             send_telegram(
                                 reply_text.replace("*", "").replace("_", ""),
                                 chat_id=chat_id,
                                 reply_to_message_id=message_id,
+                                reply_markup=reply_markup,
                             )
                     except Exception as _img_exc:
                         log.warning("Telegram photo analysis error: %s", _img_exc)

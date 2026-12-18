@@ -3141,6 +3141,45 @@
             if (sym && tf) analyzeUploadedScreenshot(sym, tf);
         }
 
+        let lastPickableScreenshotTrade = null;
+
+        async function pickScreenshotTrade() {
+            const p = lastPickableScreenshotTrade;
+            if (!p) return;
+            const riskUsd = parseFloat(document.getElementById('ss-pick-risk')?.value || '20') || 20;
+            const btn = document.getElementById('ss-pick-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const slDist = Math.abs(Number(p.entry) - Number(p.sl));
+                const notional = slDist > 0 ? Math.max(10, (riskUsd / slDist) * Number(p.entry)) : 100;
+                const res = await fetch('/api/order/place', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        symbol: p.symbol,
+                        side: p.side === 'SHORT' ? 'SELL' : 'BUY',
+                        order_type: 'LIMIT',
+                        size_usd: Math.round(notional * 100) / 100,
+                        leverage: p.leverage || 10,
+                        limit_price: p.entry,
+                        stop_loss: p.sl,
+                        take_profit: p.tp,
+                    }),
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    showToast(`Trade picked: ${p.symbol} ${p.side} @ $${p.entry}`, 'success');
+                    if (typeof fetchLatestData === 'function') fetchLatestData();
+                } else {
+                    showToast(data.detail || 'Trade pick failed', 'error');
+                }
+            } catch (e) {
+                showToast(`Error picking trade: ${e}`, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
         function renderScreenshotResult(res) {
             const body = document.getElementById('ss-result-body');
             const pill = document.getElementById('ss-grade-pill');
@@ -3184,6 +3223,23 @@
             const sym = d.symbol || '';
             const tf = d.timeframe || '1h';
             const livePxStr = g.live_price != null ? `$${Number(g.live_price).toLocaleString()}` : 'N/A';
+
+            lastPickableScreenshotTrade = (res.pickable && res.pick_trade) ? res.pick_trade : null;
+            const pickBarHtml = lastPickableScreenshotTrade ? `
+                <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between flex-wrap gap-2">
+                    <div class="text-[11px] font-mono text-emerald-300">
+                        ✅ <strong>Positive Setup (${lastPickableScreenshotTrade.grade}):</strong> ${lastPickableScreenshotTrade.symbol} ${lastPickableScreenshotTrade.side} @ $${lastPickableScreenshotTrade.entry}
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <select id="ss-pick-risk" class="px-2 py-1 rounded bg-card border border-border text-[11px] font-mono text-foreground">
+                            <option value="10">$10 Risk</option>
+                            <option value="20" selected>$20 Risk</option>
+                            <option value="50">$50 Risk</option>
+                        </select>
+                        <button id="ss-pick-btn" onclick="pickScreenshotTrade()" class="magic-shimmer px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">🚀 Pick This Trade</button>
+                    </div>
+                </div>
+            ` : '';
 
             const confirmBar = `
                 <div class="p-2 rounded-lg bg-surface-2/80 border border-border flex flex-col gap-2 text-[11px] font-mono">
@@ -3230,6 +3286,7 @@
                     <div class="p-2 rounded-lg ${isBlocked ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-surface-2 border-border text-foreground'} border font-medium">
                         💡 <strong>Suggestion:</strong> ${g.suggestion || '-'}
                     </div>
+                    ${pickBarHtml}
                 `;
                 return;
             }
@@ -3272,6 +3329,7 @@
                 <div class="p-2 rounded-lg bg-surface-2 border border-border text-foreground font-medium">
                     💡 <strong>Suggestion:</strong> ${g.suggestion || '-'}
                 </div>
+                ${pickBarHtml}
             `;
         }
 

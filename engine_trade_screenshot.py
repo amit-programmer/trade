@@ -710,6 +710,45 @@ def format_grade_message(result: Dict[str, Any]) -> str:
     )
 
 
+def build_pickable_trade(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Returns a normalized executable trade payload when screenshot analysis is positive (Grade A+/A/B)."""
+    if not result or not result.get("is_trading"):
+        return None
+    d = result.get("data") or {}
+    g = result.get("grade") or {}
+    grade_val = str(g.get("grade") or "").upper()
+    if grade_val not in ("A+", "A", "B"):
+        return None
+
+    sug = g.get("suggested_setup") or {}
+    side = (sug.get("side") or d.get("side") or "").upper()
+    entry = sug.get("entry") if sug.get("entry") is not None else d.get("entry")
+    sl = sug.get("sl") if sug.get("sl") is not None else d.get("sl")
+    tp = sug.get("tp") if sug.get("tp") is not None else d.get("tp")
+
+    if side not in ("LONG", "SHORT") or entry is None or sl is None or tp is None:
+        return None
+    try:
+        entry_f, sl_f, tp_f = float(entry), float(sl), float(tp)
+    except (TypeError, ValueError):
+        return None
+    if entry_f <= 0 or sl_f <= 0 or tp_f <= 0 or abs(entry_f - sl_f) <= 0:
+        return None
+
+    return {
+        "symbol": d.get("symbol"),
+        "side": side,
+        "timeframe": d.get("timeframe") or "1h",
+        "entry": entry_f,
+        "sl": sl_f,
+        "tp": tp_f,
+        "leverage": float(d.get("leverage") or 10.0),
+        "grade": grade_val,
+        "profit_chance": g.get("profit_chance", 65),
+        "risk_usd": 20.0,
+    }
+
+
 def analyze_trade_screenshot(
     image_path: str,
     filename: Optional[str] = None,
@@ -722,6 +761,7 @@ def analyze_trade_screenshot(
         if not is_trading:
             res = {
                 "is_trading": False,
+                "pickable": False,
                 "message": "❌ Ye trading related image nahi hai. Kripya chart / order / position ka screenshot bhejo.",
             }
             _record_history(res, filename=filename)
@@ -740,6 +780,7 @@ def analyze_trade_screenshot(
         res = {
             "is_trading": False,
             "symbol_missing": True,
+            "pickable": False,
             "message": "❌ Symbol clear nahi dikha, dobara saaf screenshot bhejo. Upar MARK: / ticker wala hissa kata hua na ho.",
         }
         _record_history(res, filename=filename)
@@ -752,7 +793,12 @@ def analyze_trade_screenshot(
         "data": data,
         "grade": grade,
         "formatted_text": "",
+        "pickable": False,
+        "pick_trade": None,
     }
+    pick_payload = build_pickable_trade(res)
+    res["pickable"] = bool(pick_payload)
+    res["pick_trade"] = pick_payload
     res["formatted_text"] = format_grade_message(res)
     _record_history(res, filename=filename)
     return res
