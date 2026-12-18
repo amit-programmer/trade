@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone, timedelta
@@ -120,6 +121,8 @@ def fetch_historical_candles(symbol: str, timeframe: str = "15m", days: int = 18
     """
     norm_sym = symbol.upper().replace("-", "").replace("/", "")
     norm_sym = SYMBOL_MAP.get(norm_sym, norm_sym)
+    if not re.fullmatch(r"[A-Z0-9_]+", norm_sym):
+        raise ValueError(f"Invalid symbol '{symbol}'")
     cache_file = CACHE_DIR / f"{norm_sym}_{timeframe}_{days}d.json"
 
     # Check if cached data is fresh (less than 12 hours old)

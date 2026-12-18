@@ -31,7 +31,7 @@ RUN useradd -m -u 1001 botuser && \
     touch /app/trader_bot.log /app/heartbeat.json /app/crash_dump.json && \
     echo '{}' > /app/bot_state.json && \
     echo '{"pending":{},"open":{},"closed":[]}' > /app/paper_positions.json && \
-    chmod 666 /app/trader_bot.log /app/bot_state.json /app/heartbeat.json /app/paper_positions.json /app/crash_dump.json && \
+    chmod 600 /app/trader_bot.log /app/bot_state.json /app/heartbeat.json /app/paper_positions.json /app/crash_dump.json && \
     chown -R botuser:botuser /app
 
 # Copy application code, configs, modular engines and dashboard templates

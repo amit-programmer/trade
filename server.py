@@ -187,9 +187,13 @@ app.add_middleware(
 )
 
 
+def _is_local_client(host: Optional[str]) -> bool:
+    return str(host or "").strip() in ("127.0.0.1", "::1", "localhost", "testclient")
+
+
 def _is_valid_dashboard_token(candidate: Optional[str]) -> bool:
     if not DASHBOARD_API_TOKEN:
-        return True
+        return False
     if not candidate:
         return False
     return hmac.compare_digest(candidate.strip(), DASHBOARD_API_TOKEN)
@@ -200,12 +204,17 @@ async def dashboard_auth_middleware(request: Request, call_next):
     path = request.url.path
     if request.method == "OPTIONS" or path in ("/", "/health", "/healthz"):
         return await call_next(request)
-    if DASHBOARD_API_TOKEN and (path.startswith("/api/") or path == "/emergency-stop"):
-        auth_hdr = request.headers.get("authorization", "")
-        bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else None
-        api_key = request.headers.get("x-api-key")
-        if not (_is_valid_dashboard_token(bearer) or _is_valid_dashboard_token(api_key)):
-            return JSONResponse(status_code=401, content={"detail": "Unauthorized: valid DASHBOARD_API_TOKEN required"})
+    if path.startswith("/api/") or path == "/emergency-stop":
+        if not DASHBOARD_API_TOKEN:
+            # Fail closed for non-localhost / Render proxy callers when DASHBOARD_API_TOKEN is unset
+            if os.getenv("RENDER") or not _is_local_client(request.client.host if request.client else None):
+                return JSONResponse(status_code=401, content={"detail": "Unauthorized: DASHBOARD_API_TOKEN not configured"})
+        else:
+            auth_hdr = request.headers.get("authorization", "")
+            bearer = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else None
+            api_key = request.headers.get("x-api-key")
+            if not (_is_valid_dashboard_token(bearer) or _is_valid_dashboard_token(api_key)):
+                return JSONResponse(status_code=401, content={"detail": "Unauthorized: valid DASHBOARD_API_TOKEN required"})
     return await call_next(request)
 
 
@@ -768,6 +777,8 @@ async def place_order_endpoint(request: Request = None, body_data: Optional[Dict
     if not raw_symbol.endswith("USDT") and not raw_symbol.endswith("USD"):
         raw_symbol += "USDT"
     symbol = raw_symbol
+    if symbol not in (set(_WATCHLIST_SYMBOLS) | set(SYMBOLS)):
+        raise HTTPException(status_code=422, detail=f"Unsupported symbol '{symbol}'")
 
     raw_side = str(payload.get("side") or payload.get("direction") or "BUY").strip().upper()
     is_buy = raw_side in ("BUY", "LONG")
@@ -822,6 +833,8 @@ async def place_order_endpoint(request: Request = None, body_data: Optional[Dict
     if stop_loss is not None:
         try:
             sl = float(stop_loss)
+            if not math.isfinite(sl):
+                raise HTTPException(status_code=422, detail="stop_loss must be finite")
         except (ValueError, TypeError):
             sl = 0.0
 
@@ -832,6 +845,8 @@ async def place_order_endpoint(request: Request = None, body_data: Optional[Dict
     if take_profit is not None:
         try:
             tp = float(take_profit)
+            if not math.isfinite(tp):
+                raise HTTPException(status_code=422, detail="take_profit must be finite")
         except (ValueError, TypeError):
             tp = 0.0
 
@@ -1298,10 +1313,13 @@ async def screenshot_analysis_endpoint(
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Empty image file uploaded.")
 
-    suffix = Path(file.filename or "upload.png").suffix or ".png"
-    tmp_file = Path(tempfile.gettempdir()) / f"ui_trade_{int(time.time() * 1000)}{suffix}"
+    raw_suffix = Path(file.filename or "upload.png").suffix.lower()
+    suffix = raw_suffix if raw_suffix in (".png", ".jpg", ".jpeg", ".webp") else ".png"
+    tmp_file: Optional[Path] = None
     try:
-        tmp_file.write_bytes(raw_bytes)
+        with tempfile.NamedTemporaryFile(prefix="ui_trade_", suffix=suffix, delete=False) as tf:
+            tf.write(raw_bytes)
+            tmp_file = Path(tf.name)
         result = analyze_trade_screenshot(
             str(tmp_file),
             filename=file.filename or "screenshot.png",
@@ -1312,7 +1330,7 @@ async def screenshot_analysis_endpoint(
         return result
     finally:
         try:
-            if tmp_file.exists():
+            if tmp_file and tmp_file.exists():
                 tmp_file.unlink()
         except Exception:
             pass
@@ -1326,7 +1344,11 @@ def screenshot_history_endpoint() -> Dict[str, Any]:
 
 @app.websocket("/ws/terminal")
 async def websocket_terminal(websocket: WebSocket):
-    if DASHBOARD_API_TOKEN:
+    if not DASHBOARD_API_TOKEN:
+        if os.getenv("RENDER") or not _is_local_client(websocket.client.host if websocket.client else None):
+            await websocket.close(code=1008)
+            return
+    else:
         ws_tok = websocket.query_params.get("token") or websocket.headers.get("x-api-key")
         if not _is_valid_dashboard_token(ws_tok):
             await websocket.close(code=1008)

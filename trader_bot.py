@@ -4898,7 +4898,7 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
 
                 # Permission 5: Send Welcome Messages
                 if cmd in ("/setwelcome", "setwelcome"):
-                    if is_telegram_admin(chat_id, user_id):
+                    if is_authorized_telegram_owner(chat_id, user_id):
                         new_w = text[len(first_word):].strip()
                         if new_w:
                             state["custom_welcome"] = new_w
@@ -5310,14 +5310,20 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     summary = PAPER_BROKER.get_summary_text()
                     send_telegram(summary, chat_id=chat_id, parse_mode="Markdown")
                 elif is_screener_cmd:
-                    log.info("Daily bias screener requested by %s ('%s')", chat_id, text)
+                    if not _check_telegram_rate_limit(f"screener_{user_id or chat_id}", cooldown_sec=15.0):
+                        send_telegram("⏳ Kripya 15 second baad /screener request karein.", chat_id=chat_id)
+                        continue
+                    log.info("Daily bias screener requested by %s ('%s')", chat_id, _sanitize_log_str(text))
                     screener_text = generate_daily_bias_screener(client)
                     send_telegram(screener_text, chat_id=chat_id, parse_mode="Markdown")
                 elif is_whale_cmd:
-                    log.info("Whale derivatives flow requested by %s ('%s')", chat_id, text)
+                    if not _check_telegram_rate_limit(f"whales_{user_id or chat_id}", cooldown_sec=15.0):
+                        send_telegram("⏳ Kripya 15 second baad /whales request karein.", chat_id=chat_id)
+                        continue
+                    log.info("Whale derivatives flow requested by %s ('%s')", chat_id, _sanitize_log_str(text))
                     handle_telegram_whales(chat_id)
                 elif is_sentiment_cmd:
-                    log.info("Sentiment report requested by %s ('%s')", chat_id, text)
+                    log.info("Sentiment report requested by %s ('%s')", chat_id, _sanitize_log_str(text))
                     handle_telegram_sentiment(chat_id)
                 elif is_chart_cmd:
                     if not _check_telegram_rate_limit(f"charts_{user_id or chat_id}", cooldown_sec=15.0):
@@ -5326,9 +5332,12 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                     log.info("Chart images requested by %s ('%s'), requested_sym=%s", chat_id, _sanitize_log_str(text), requested_chart_sym)
                     handle_telegram_charts(client, chat_id, requested_sym=requested_chart_sym)
                 elif is_ai_tagged or chat_type == "private":
+                    if not _check_telegram_rate_limit(f"ai_{user_id or chat_id}", cooldown_sec=10.0):
+                        send_telegram("⏳ Kripya 10 second baad AI query bhejein.", chat_id=chat_id, reply_to_message_id=message_id)
+                        continue
                     # User explicitly tagged Tado / AI or sent direct 1-on-1 private message
                     replied_txt = reply_to_msg.get("text") if reply_to_msg else None
-                    log.info("AI/Tado tagged query from %s (%s): '%s'", chat_id, chat_type, text)
+                    log.info("AI/Tado tagged query from %s (%s): '%s'", chat_id, chat_type, _sanitize_log_str(text))
                     handle_telegram_trading_question(
                         client,
                         chat_id,
@@ -5338,7 +5347,10 @@ def telegram_listener_loop(client: BinanceClient, sheets: Optional[SheetsLogger]
                         user_name=user_name,
                     )
                 elif is_activity_cmd:
-                    log.info("Activity report requested by %s ('%s')", chat_id, text)
+                    if not is_authorized_telegram_owner(chat_id, user_id) and not _check_telegram_rate_limit(f"activity_{user_id or chat_id}", cooldown_sec=30.0):
+                        send_telegram("⏳ Kripya 30 second baad activity report request karein.", chat_id=chat_id)
+                        continue
+                    log.info("Activity report requested by %s ('%s')", chat_id, _sanitize_log_str(text))
                     handle_telegram_start(client, sheets, state, chat_id, is_activity_report=True)
                 elif is_stop_cmd:
                     if not is_authorized_telegram_owner(chat_id, user_id):

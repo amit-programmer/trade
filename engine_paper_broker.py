@@ -25,23 +25,36 @@ PAPER_FILE = Path(__file__).resolve().parent / "paper_positions.json"
 HISTORY_FILE = Path(__file__).resolve().parent / "paper_positions_history.json"
 AUDIT_FILE = Path(__file__).resolve().parent / "trade_audit.jsonl"
 _LOCK = threading.RLock()
+_LOCK_TLS = threading.local()
 _INTERPROC_LOCK_FILE = Path(__file__).resolve().parent / ".paper_positions.lock"
 
 
 @contextlib.contextmanager
 def _interprocess_file_lock():
-    """Cross-process exclusive file lock for paper_positions.json read-modify-write safety."""
+    """Reentrant cross-process exclusive file lock for paper_positions.json read-modify-write safety."""
+    depth = getattr(_LOCK_TLS, "depth", 0)
+    if depth > 0:
+        _LOCK_TLS.depth = depth + 1
+        try:
+            yield
+        finally:
+            _LOCK_TLS.depth = depth
+        return
+
     fh = None
     try:
         fh = open(_INTERPROC_LOCK_FILE, "a+", encoding="utf-8")
         if os.name == "nt":
             import msvcrt
+            fh.seek(0)
             msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
         else:
             import fcntl
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        _LOCK_TLS.depth = 1
         yield
     finally:
+        _LOCK_TLS.depth = 0
         if fh is not None:
             try:
                 if os.name == "nt":
@@ -294,7 +307,7 @@ class PaperBroker:
         sim_win_prob: str = "50%",
     ) -> bool:
         """Stores setup while waiting for user interactive button click (Approve/Reject) if safety limits permit."""
-        with _LOCK:
+        with _LOCK, _interprocess_file_lock():
             self._reload()
             can_open, block_reason = self.can_open_new_trade()
             if not can_open:
@@ -385,7 +398,7 @@ class PaperBroker:
 
     def approve_trade(self, trade_id: str) -> Optional[Dict[str, Any]]:
         """Moves a trade from pending to open (1-click approval) if capital safety limits permit."""
-        with _LOCK:
+        with _LOCK, _interprocess_file_lock():
             self._reload()
             # If already open, return it
             if trade_id in self.state.get("open", {}):
@@ -506,7 +519,7 @@ class PaperBroker:
         Calculates final realized PnL, updates stats, archives trade, and returns the closed event.
         """
         exit_price = float(exit_price)
-        with _LOCK:
+        with _LOCK, _interprocess_file_lock():
             self._reload()
             pos = self.state.get("open", {}).pop(trade_id, None)
             if not pos:
@@ -600,7 +613,7 @@ class PaperBroker:
         events: List[Dict[str, Any]] = []
         to_close: List[Tuple[str, Dict[str, Any]]] = []
 
-        with _LOCK:
+        with _LOCK, _interprocess_file_lock():
             self._reload()
             open_positions = list(self.state.get("open", {}).items())
 
