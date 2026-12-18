@@ -1792,7 +1792,7 @@ if __name__ == "__main__":
     import uvicorn
 
     default_port = int(os.getenv("PORT", "8000"))
-    default_host = os.getenv("HOST", "127.0.0.1")
+    default_host = os.getenv("HOST", "0.0.0.0" if (os.getenv("RENDER") or os.getenv("PORT")) else "127.0.0.1")
     parser = argparse.ArgumentParser(description="FastAPI Web Dashboard & REST Server")
     parser.add_argument("--host", default=default_host, help="Host IP to bind to (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=default_port, help="Port to bind to (default: 8000 or $PORT)")

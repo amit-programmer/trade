@@ -28,12 +28,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Create a non-privileged user and setup data files
 RUN useradd -m -u 1001 botuser && \
     mkdir -p /app && \
-    touch /app/trader_bot.log /app/bot_state.json /app/heartbeat.json /app/paper_positions.json /app/crash_dump.json && \
+    touch /app/trader_bot.log /app/heartbeat.json /app/crash_dump.json && \
+    echo '{}' > /app/bot_state.json && \
+    echo '{"pending":{},"open":{},"closed":[]}' > /app/paper_positions.json && \
     chmod 666 /app/trader_bot.log /app/bot_state.json /app/heartbeat.json /app/paper_positions.json /app/crash_dump.json && \
     chown -R botuser:botuser /app
 
-# Copy application code, modular engines and dashboard templates
+# Copy application code, configs, modular engines and dashboard templates
 COPY *.py /app/
+COPY config.json config_gold.json strategies.json /app/
 COPY templates /app/templates
 
 # Switch to non-root user
@@ -46,4 +49,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=10s --retries=3 CMD curl -f http://localhost:8000/health || python trader_bot.py --health || exit 1
 
 # Default command (starts Web Dashboard + 24/7 Scanner in parallel)
-CMD ["python", "server.py", "--all"]
+CMD ["python", "server.py", "--host", "0.0.0.0", "--all"]

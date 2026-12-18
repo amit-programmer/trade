@@ -120,8 +120,11 @@ class PaperBroker:
         }
         if self.filepath.exists():
             try:
-                with open(self.filepath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                raw = self.filepath.read_text(encoding="utf-8").strip()
+                if not raw:
+                    return default_state
+                data = json.loads(raw)
+                if isinstance(data, dict):
                     for k, v in default_state.items():
                         data.setdefault(k, v)
                     return data
